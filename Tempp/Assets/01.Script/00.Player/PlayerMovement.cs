@@ -44,7 +44,11 @@ public class PlayerMovement : NetworkBehaviour
         
         IsRunning = wantsToRun;
 
-        _controller.Velocity = direction * _controller.maxSpeed;
+        // 좌우 이동만 바꾼다. 수직 속도는 컨트롤러가 중력과 바닥 충돌에 맞춰 누적한다.
+        Vector3 velocity = _controller.Velocity;
+        velocity.x = direction.x * _controller.maxSpeed;
+        velocity.z = direction.z * _controller.maxSpeed;
+        _controller.Velocity = velocity;
         _controller.Move(direction);
     }
 }

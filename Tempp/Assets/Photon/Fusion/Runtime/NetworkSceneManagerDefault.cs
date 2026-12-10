@@ -76,6 +76,12 @@ namespace Fusion {
     private bool IsMultiplePeer => Runner.Config.PeerMode == NetworkProjectConfig.PeerModes.Multiple;
     private bool _isLoading;
 
+    static NetworkSceneManagerDefault() {
+      // SubsystemRegistration is not invoked when scripts reload during Play Mode.
+      // Initialize scene ownership and its unload handler in every scripting domain.
+      ClearStatics();
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     static void ClearStatics() {
       _allOwnedScenes = new Dictionary<Scene, NetworkSceneManagerDefault>(new FusionUnitySceneManagerUtils.SceneEqualityComparer());

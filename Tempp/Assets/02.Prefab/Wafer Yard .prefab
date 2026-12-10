@@ -2424,6 +2424,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 987973734296086807}
+  - component: {fileID: 910050812389332143}
   m_Layer: 0
   m_Name: Paving 1m
   m_TagString: Untagged
@@ -2451,6 +2452,21 @@ Transform:
   - {fileID: 6946898030344746438}
   m_Father: {fileID: 1495956059455355081}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &910050812389332143
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2104531038208358596}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8c30c2c477574ec69b5a34b726374aef, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  _floorCollider: {fileID: 1915334130743005950}
+  _wallPrefab: {fileID: 1140000, guid: c11d4ef50f1b44ca88ba139116638d77, type: 3}
+  _previewMaterial: {fileID: 2100000, guid: a33f498b093847dbb17524ef217fca70, type: 2}
 --- !u!1 &2123935527209138955
 GameObject:
   m_ObjectHideFlags: 0

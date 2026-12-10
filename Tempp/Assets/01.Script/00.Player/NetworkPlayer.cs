@@ -56,6 +56,21 @@ public class NetworkPlayer : NetworkBehaviour
         return true;
     }
 
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    public void RPC_RequestWallPlacement(Vector3 position, int requestId)
+    {
+        // R키 벽 설치는 경찰만 사용할 수 있다. 서버에서도 역할을 다시 확인한다.
+        bool placed = _player is Police police && police.TryPlaceWall(position);
+        RPC_WallPlacementResult(requestId, placed);
+    }
+
+    [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
+    private void RPC_WallPlacementResult(int requestId, bool placed)
+    {
+        if (_player is Police police)
+            police.OnWallPlacementResult(requestId, placed);
+    }
+
     public override void FixedUpdateNetwork()
     {
         // 상호작용과 능력 사용 판정은 호스트에서 실행한다.
