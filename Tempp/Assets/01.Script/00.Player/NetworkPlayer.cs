@@ -223,14 +223,20 @@ public class NetworkPlayer : NetworkBehaviour
     /// </summary>
     private void AttachRole()
     {
+        Player player;
         switch (Role)
         {
             case PlayerRole.Thief:
-                gameObject.AddComponent<Thief>();
+                player = gameObject.AddComponent<Thief>();
                 break;
             case PlayerRole.Police:
-                gameObject.AddComponent<Police>();
+                player = gameObject.AddComponent<Police>();
                 break;
+            default:
+                return;
         }
+
+        // AddComponent에서 Awake가 실행되어 역할별 스탯이 설정된 뒤 이동에 연결한다.
+        _movement.Initialize(player);
     }
 }

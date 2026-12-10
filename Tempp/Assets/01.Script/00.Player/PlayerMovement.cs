@@ -1,4 +1,3 @@
-using System;
 using Fusion;
 using UnityEngine;
 
@@ -7,20 +6,30 @@ using UnityEngine;
 /// </summary>
 public class PlayerMovement : NetworkBehaviour
 {
-    [SerializeField] private float _moveSpeed = 5f;
-
     [Networked] public NetworkBool IsRunning { get; private set; }
     [Networked] public int RunStartTick { get; private set; }
     
     private NetworkCharacterController _controller;
+    private Player _player;
 
     private void Awake()
     {
         _controller = GetComponent<NetworkCharacterController>();
     }
 
+    public void Initialize(Player player)
+    {
+        _player = player;
+    }
+
     public override void FixedUpdateNetwork()
     {
+        if (_player == null)
+            return;
+
+        // 역할별 스탯을 실제 이동 속도와 컨트롤러의 속도 제한에 함께 적용한다.
+        _controller.maxSpeed = _player.MoveSpeed;
+
         Vector3 direction = Vector3.zero;
         
         if (GetInput(out NetworkInputData input))

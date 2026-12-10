@@ -12,15 +12,9 @@ public enum PlayerRole
 /// </summary>
 public class Player : MonoBehaviour
 {
-    // Start is called once before the first execution of Update after the MonoBehaviour is created
-    void Start()
-    {
-        
-    }
+    [Header("Stats")]
+    [SerializeField, Min(0f)] protected float _moveSpeed;
 
-    // Update is called once per frame
-    void Update()
-    {
-        
-    }
+    // 역할 스크립트에서 설정하고, 이동 스크립트에서는 읽어서 사용한다.
+    public float MoveSpeed => _moveSpeed;
 }

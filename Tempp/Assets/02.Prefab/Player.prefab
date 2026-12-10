@@ -70,7 +70,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b2aeda521b6fe5746a81ff00e6ec0196, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  _moveSpeed: 5
   _IsRunning:
     RawValue: 0
   _RunStartTick: 0

@@ -9,6 +9,11 @@ public class Police : Player
     [SerializeField, Min(0f)] private float _catchRange = 2f;
     [SerializeField, Range(0f, 360f)] private float _viewAngle = 150f;
 
+    private void Awake()
+    {
+        _moveSpeed = 3f;
+    }
+
     public void TryCatch(NetworkRunner runner)
     {
         // 다른 곳에서 호출해도 호스트에서만 판정.
