@@ -30,6 +30,7 @@ public class NetworkPlayer : NetworkBehaviour
     private AnimationClipPlayable _runPlayable;
     private float _runBlend;
     private int _displayedIndex = -1;
+    private ThirdPersonCamera _camera;
 
     public override void FixedUpdateNetwork()
     {
@@ -80,6 +81,20 @@ public class NetworkPlayer : NetworkBehaviour
 
         ShowCharacter(CharacterIndex);
         AttachRole();
+
+        // 카메라는 각 컴퓨터에서 자신이 조종하는 플레이어만 따라간다.
+        if (Object.HasInputAuthority)
+        {
+            Camera mainCamera = Camera.main;
+            if (mainCamera != null && mainCamera.TryGetComponent(out _camera))
+            {
+                _camera.SetTarget(transform);
+            }
+            else
+            {
+                Debug.LogWarning("Main Camera에 ThirdPersonCamera를 연결해주세요.", this);
+            }
+        }
     }
 
     public override void Render()
@@ -107,6 +122,12 @@ public class NetworkPlayer : NetworkBehaviour
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+        if (_camera != null)
+        {
+            _camera.ClearTarget(transform);
+            _camera = null;
+        }
+
         ClearCharacter();
     }
 

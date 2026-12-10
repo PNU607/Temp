@@ -108,19 +108,38 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
             return;
         }
 
+        Vector3 moveInput = Vector3.zero;
+
         if (keyboard.wKey.isPressed)
-            data.Direction += Vector3.forward;
+            moveInput += Vector3.forward;
 
         if (keyboard.sKey.isPressed)
-            data.Direction += Vector3.back;
+            moveInput += Vector3.back;
 
         if (keyboard.aKey.isPressed)
-            data.Direction += Vector3.left;
+            moveInput += Vector3.left;
 
         if (keyboard.dKey.isPressed)
-            data.Direction += Vector3.right;
+            moveInput += Vector3.right;
 
-        data.Direction = data.Direction.normalized;
+        Camera mainCamera = Camera.main;
+        if (mainCamera != null)
+        {
+            // 카메라가 내려다보는 각도는 제외하고, 바닥과 평행한 앞/오른쪽 방향을 구한다.
+            Vector3 cameraForward = mainCamera.transform.forward;
+            Vector3 cameraRight = mainCamera.transform.right;
+            cameraForward.y = 0f;
+            cameraRight.y = 0f;
+            cameraForward.Normalize();
+            cameraRight.Normalize();
+
+            // 각 클라이언트가 자신의 카메라 기준 입력을 월드 방향으로 바꿔서 보낸다.
+            data.Direction = (cameraForward * moveInput.z + cameraRight * moveInput.x).normalized;
+        }
+        else
+        {
+            data.Direction = moveInput.normalized;
+        }
         
         data.Buttons.Set(InputButton.Catch, keyboard.fKey.isPressed);
 
