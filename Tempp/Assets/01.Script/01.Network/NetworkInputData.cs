@@ -3,7 +3,8 @@ using Fusion;
 
 public enum InputButton
 {
-    Catch
+    Interact,
+    Ability
 }
 
 /// <summary>

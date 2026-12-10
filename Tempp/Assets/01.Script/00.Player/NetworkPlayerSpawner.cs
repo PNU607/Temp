@@ -141,7 +141,8 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
             data.Direction = moveInput.normalized;
         }
         
-        data.Buttons.Set(InputButton.Catch, keyboard.fKey.isPressed);
+        data.Buttons.Set(InputButton.Interact, keyboard.fKey.isPressed);
+        data.Buttons.Set(InputButton.Ability, keyboard.eKey.isPressed);
 
         input.Set(data);
     }

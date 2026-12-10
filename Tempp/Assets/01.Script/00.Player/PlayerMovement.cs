@@ -4,6 +4,8 @@ using UnityEngine;
 /// <summary>
 /// 플레이어의 이동 담당 스크립트
 /// </summary>
+// NetworkPlayer가 능력 입력을 처리한 뒤 같은 틱에 변경된 속도를 적용한다.
+[DefaultExecutionOrder(100)]
 public class PlayerMovement : NetworkBehaviour
 {
     [Networked] public NetworkBool IsRunning { get; private set; }

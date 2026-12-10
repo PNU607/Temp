@@ -16,6 +16,8 @@ public class NetworkPlayer : NetworkBehaviour
 
     [Networked] public PlayerRole Role { get; set; }
     [Networked] private NetworkButtons PreviousButtons { get; set; }
+    [Networked] private TickTimer AbilityDurationTimer { get; set; }
+    [Networked] private TickTimer AbilityCooldownTimer { get; set; }
     [SerializeField] private PlayerMovement _movement;
     [SerializeField] private Character[] _characters;
     [SerializeField, Min(1f)] private float _turnSpeed = 720f;
@@ -31,27 +33,49 @@ public class NetworkPlayer : NetworkBehaviour
     private float _runBlend;
     private int _displayedIndex = -1;
     private ThirdPersonCamera _camera;
+    private Player _player;
+
+    public bool IsAbilityActive => Object != null && Object.IsValid &&
+                                   !AbilityDurationTimer.ExpiredOrNotRunning(Runner);
+
+    public bool CanUseAbility => Object != null && Object.IsValid &&
+                                 AbilityDurationTimer.ExpiredOrNotRunning(Runner) &&
+                                 AbilityCooldownTimer.ExpiredOrNotRunning(Runner);
+
+    /// <summary>
+    /// 능력의 지속 시간과 쿨타임을 모든 클라이언트에 동기화한다.
+    /// 쿨타임은 능력 효과가 끝난 뒤부터 계산한다.
+    /// </summary>
+    public bool TryStartAbility(float duration, float cooldown)
+    {
+        if (!CanUseAbility || !Object.HasStateAuthority)
+            return false;
+
+        AbilityDurationTimer = TickTimer.CreateFromSeconds(Runner, duration);
+        AbilityCooldownTimer = TickTimer.CreateFromSeconds(Runner, duration + cooldown);
+        return true;
+    }
 
     public override void FixedUpdateNetwork()
     {
-        //잡기판정은 호스트가 실행
-        if (!Object.HasStateAuthority)
+        // 상호작용과 능력 사용 판정은 호스트에서 실행한다.
+        if (!Object.HasStateAuthority || _player == null)
             return;
 
         if (!GetInput(out NetworkInputData input))
             return;
         
-        bool catchPressed = input.Buttons.WasPressed(PreviousButtons, InputButton.Catch);
+        bool interactPressed = input.Buttons.WasPressed(PreviousButtons, InputButton.Interact);
+        bool abilityPressed = input.Buttons.WasPressed(PreviousButtons, InputButton.Ability);
 
         PreviousButtons = input.Buttons;
 
-        if (Role != PlayerRole.Police || !catchPressed)
-            return;
+        // 키를 누른 순간에만 호출하므로, 계속 누르고 있어도 반복 실행되지 않는다.
+        if (interactPressed)
+            _player.Interact(Runner);
 
-        if (TryGetComponent(out Police police))
-        {
-            police.TryCatch(Runner);
-        }
+        if (abilityPressed)
+            _player.UseAbility(Runner);
     }
 
     public override void Spawned()
@@ -223,20 +247,19 @@ public class NetworkPlayer : NetworkBehaviour
     /// </summary>
     private void AttachRole()
     {
-        Player player;
         switch (Role)
         {
             case PlayerRole.Thief:
-                player = gameObject.AddComponent<Thief>();
+                _player = gameObject.AddComponent<Thief>();
                 break;
             case PlayerRole.Police:
-                player = gameObject.AddComponent<Police>();
+                _player = gameObject.AddComponent<Police>();
                 break;
             default:
                 return;
         }
 
         // AddComponent에서 Awake가 실행되어 역할별 스탯이 설정된 뒤 이동에 연결한다.
-        _movement.Initialize(player);
+        _movement.Initialize(_player);
     }
 }
