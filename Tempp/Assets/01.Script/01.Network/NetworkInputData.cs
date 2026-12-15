@@ -4,7 +4,8 @@ using Fusion;
 public enum InputButton
 {
     Interact,
-    Ability
+    Ability,
+    Crouch
 }
 
 /// <summary>

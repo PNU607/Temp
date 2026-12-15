@@ -81,6 +81,12 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
             (index / 2) * 3f - 1.5f
         );
 
+        if (runner.GetPhysicsScene().Raycast(position, Vector3.down, out RaycastHit ground, 1.5f,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) && ground.normal.y >= .71f)
+        {
+            position.y = ground.point.y;
+        }
+
         PlayerRole role = player == runner.LocalPlayer ? PlayerRole.Thief : PlayerRole.Police;
         NetworkObject obj = runner.Spawn(_playerPrefab, position, Quaternion.identity, player,
             onBeforeSpawned: (spawnRunner, spawnedObject) =>
@@ -143,6 +149,7 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
         
         data.Buttons.Set(InputButton.Interact, keyboard.fKey.isPressed);
         data.Buttons.Set(InputButton.Ability, keyboard.eKey.isPressed);
+        data.Buttons.Set(InputButton.Crouch, keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
 
         input.Set(data);
     }

@@ -2,7 +2,6 @@ using UnityEngine;
 using Fusion;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
-using UnityEngine.Rendering;
 
 /// <summary>
 /// 경찰 스크립트
@@ -13,21 +12,14 @@ public class Police : Player
     [SerializeField, Min(0f)] private float _catchRange = 2f;
     [SerializeField, Range(0f, 360f)] private float _viewAngle = 150f;
 
-    [Header("Wall Placement (R)")]
-    [SerializeField] private Color _validPlacementColor = new Color(0.2f, 1f, 0.45f, 0.3f);
-    [SerializeField] private Color _blockedPlacementColor = new Color(1f, 0.2f, 0.2f, 0.3f);
-
     private NetworkPlayer _networkPlayer;
     private WallPlacementGrid _wallGrid;
-    private GameObject _wallPreview;
-    private Renderer _previewRenderer;
-    private MaterialPropertyBlock _previewProperties;
+    private WallPlacementEffects _wallEffects;
     private Vector3 _placementPosition;
     private bool _isPlacingWall;
     private bool _canPlaceWall;
     private bool _awaitingPlacement;
     private int _placementRequestId;
-    private static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
     private void Awake()
     {
@@ -59,10 +51,16 @@ public class Police : Player
 
     private void Update()
     {
-        // 미리보기와 R/마우스 입력은 자신이 조종하는 경찰에서만 처리한다.
         if (_networkPlayer.Object == null || !_networkPlayer.Object.IsValid ||
             !_networkPlayer.Object.HasInputAuthority)
+        {
+            if (_isPlacingWall)
+            {
+                CancelWallPlacement();
+            }
+
             return;
+        }
 
         Keyboard keyboard = Keyboard.current;
         if (!Application.isFocused || Cursor.lockState != CursorLockMode.Locked ||
@@ -107,24 +105,17 @@ public class Police : Player
 
     private void BeginWallPlacement()
     {
-        if (!FindWallGrid() || _wallGrid.PreviewMaterial == null)
+        if (!FindWallGrid())
         {
             Debug.LogWarning("Paving 1m의 WallPlacementGrid 설정을 확인해주세요.", this);
             return;
         }
 
-        _wallPreview = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        _wallPreview.name = "Wall Placement Preview";
-        _wallPreview.hideFlags = HideFlags.DontSave;
-        _wallPreview.layer = 2; // Ignore Raycast
-        _wallPreview.GetComponent<Collider>().enabled = false;
-        _networkPlayer.Runner.MoveToRunnerScene(_wallPreview);
+        GameObject effects = new GameObject("Wall Placement Effects", typeof(WallPlacementEffects));
+        _networkPlayer.Runner.MoveToRunnerScene(effects);
+        _wallEffects = effects.GetComponent<WallPlacementEffects>();
+        _wallEffects.Initialize(_wallGrid);
 
-        _previewRenderer = _wallPreview.GetComponent<Renderer>();
-        _previewRenderer.sharedMaterial = _wallGrid.PreviewMaterial;
-        _previewRenderer.shadowCastingMode = ShadowCastingMode.Off;
-        _previewRenderer.receiveShadows = false;
-        _previewProperties = new MaterialPropertyBlock();
         _isPlacingWall = true;
         _awaitingPlacement = false;
         RefreshWallPreview();
@@ -132,25 +123,22 @@ public class Police : Player
 
     private void RefreshWallPreview()
     {
-        if (_wallGrid == null || _wallPreview == null)
+        if (_wallGrid == null || _wallEffects == null)
         {
             CancelWallPlacement();
             return;
         }
 
-        bool hasCandidate = _wallGrid.TryGetCandidate(transform, out _placementPosition);
+        bool hasCandidate = _awaitingPlacement || _wallGrid.TryGetCandidate(transform, out _placementPosition);
         _canPlaceWall = hasCandidate && _wallGrid.CanPlace(_placementPosition);
-        _wallPreview.SetActive(hasCandidate);
-        if (!hasCandidate)
-            return;
-
-        _wallPreview.transform.SetPositionAndRotation(_placementPosition, _wallGrid.Rotation);
-        _wallPreview.transform.localScale = Vector3.one;
-        _previewProperties.SetColor(BaseColorId, _canPlaceWall ? _validPlacementColor : _blockedPlacementColor);
-        _previewRenderer.SetPropertyBlock(_previewProperties);
+        _wallEffects.UpdatePreview(hasCandidate, _placementPosition, _canPlaceWall, _awaitingPlacement);
     }
 
-    // 호스트가 RPC를 받은 뒤 호출한다. 클라이언트의 미리보기 판정을 그대로 믿지 않는다.
+    public bool CanStartWallPlacement(Vector3 position)
+    {
+        return FindWallGrid() && _wallGrid.CanPlaceFor(transform, position);
+    }
+
     public bool TryPlaceWall(Vector3 position)
     {
         return FindWallGrid() && _wallGrid.TryPlace(_networkPlayer.Runner, transform, position);
@@ -169,19 +157,24 @@ public class Police : Player
 
     public void CancelWallPlacement()
     {
+        if (_awaitingPlacement && _networkPlayer != null && _networkPlayer.Object != null &&
+            _networkPlayer.Object.IsValid && _networkPlayer.Object.HasInputAuthority)
+        {
+            _networkPlayer.RPC_CancelWallPlacement(_placementRequestId);
+        }
+
         _isPlacingWall = false;
         _canPlaceWall = false;
         _awaitingPlacement = false;
         _placementRequestId++;
-        if (_wallPreview != null)
+
+        if (_wallEffects != null)
         {
-            _wallPreview.SetActive(false);
-            Destroy(_wallPreview);
+            _wallEffects.gameObject.SetActive(false);
+            Destroy(_wallEffects.gameObject);
+            _wallEffects = null;
         }
 
-        _wallPreview = null;
-        _previewRenderer = null;
-        _previewProperties = null;
     }
 
     private bool FindWallGrid()

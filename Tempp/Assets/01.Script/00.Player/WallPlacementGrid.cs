@@ -15,11 +15,9 @@ public class WallPlacementGrid : MonoBehaviour
 
     [SerializeField] private Collider _floorCollider;
     [SerializeField] private NetworkObject _wallPrefab;
-    [SerializeField] private Material _previewMaterial;
 
     private readonly Collider[] _overlaps = new Collider[64];
 
-    public Material PreviewMaterial => _previewMaterial;
     public Quaternion Rotation => transform.rotation;
     private PhysicsScene PlacementPhysics => gameObject.scene.GetPhysicsScene();
 
@@ -148,11 +146,12 @@ public class WallPlacementGrid : MonoBehaviour
         return true;
     }
 
-    public bool TryPlace(NetworkRunner runner, Transform player, Vector3 position)
+    public bool CanPlaceFor(Transform player, Vector3 position)
     {
-        if (!runner.IsServer || _wallPrefab == null || !IsFinite(position) ||
-            runner.GetPhysicsScene() != PlacementPhysics)
+        if (!IsFinite(position))
+        {
             return false;
+        }
 
         Vector3 toPosition = position - player.position;
         toPosition.y = 0f;
@@ -160,22 +159,72 @@ public class WallPlacementGrid : MonoBehaviour
         forward.y = 0f;
         if (toPosition.sqrMagnitude > MaxPlacementDistance * MaxPlacementDistance ||
             Vector3.Dot(forward, toPosition) <= 0f)
+        {
             return false;
+        }
 
-        // 같은 프레임에 설치 요청이 겹쳐도, 먼저 생성한 벽을 다음 검사가 감지한다.
-        Physics.SyncTransforms();
-        if (!CanPlace(position))
+        return CanPlace(position);
+    }
+
+    public bool TryPlace(NetworkRunner runner, Transform player, Vector3 position)
+    {
+        if (!runner.IsServer || _wallPrefab == null || runner.GetPhysicsScene() != PlacementPhysics)
+        {
             return false;
+        }
+
+        Physics.SyncTransforms();
+        if (!CanPlaceFor(player, position))
+        {
+            return false;
+        }
 
         Quaternion rotation = Rotation;
         NetworkObject wall = runner.Spawn(_wallPrefab, position, rotation,
             onBeforeSpawned: (spawnRunner, obj) =>
-                obj.GetComponent<PlacedWall>().Initialize(position, rotation));
+                obj.GetComponent<PlacedWall>().Initialize(position, rotation, spawnRunner.Tick));
         Physics.SyncTransforms();
         return wall != null;
     }
 
-    private Vector3 CellCenter(int x, int z)
+    public bool TryGetFloorCells(out Vector2Int minimum, out Vector2Int size)
+    {
+        minimum = default;
+        size = default;
+
+        if (_floorCollider == null || !_floorCollider.enabled)
+        {
+            return false;
+        }
+
+        Bounds bounds = _floorCollider.bounds;
+        Vector2 lower = new Vector2(float.PositiveInfinity, float.PositiveInfinity);
+        Vector2 upper = new Vector2(float.NegativeInfinity, float.NegativeInfinity);
+
+        for (int x = 0; x < 2; x++)
+        {
+            for (int y = 0; y < 2; y++)
+            {
+                for (int z = 0; z < 2; z++)
+                {
+                    Vector3 point = new Vector3(x == 0 ? bounds.min.x : bounds.max.x,
+                        y == 0 ? bounds.min.y : bounds.max.y, z == 0 ? bounds.min.z : bounds.max.z);
+                    Vector3 local = transform.InverseTransformPoint(point);
+                    Vector2 cell = new Vector2(local.x, local.z);
+                    lower = Vector2.Min(lower, cell);
+                    upper = Vector2.Max(upper, cell);
+                }
+            }
+        }
+
+        minimum = new Vector2Int(Mathf.FloorToInt(lower.x + ContactTolerance), Mathf.FloorToInt(lower.y + ContactTolerance));
+        Vector2Int maximum = new Vector2Int(Mathf.CeilToInt(upper.x - ContactTolerance), Mathf.CeilToInt(upper.y - ContactTolerance));
+        size = maximum - minimum;
+
+        return size.x > 0 && size.y > 0 && size.x <= SystemInfo.maxTextureSize && size.y <= SystemInfo.maxTextureSize;
+    }
+
+    internal Vector3 CellCenter(int x, int z)
     {
         return transform.TransformPoint(new Vector3(x + 0.5f, 0.5f, z + 0.5f));
     }

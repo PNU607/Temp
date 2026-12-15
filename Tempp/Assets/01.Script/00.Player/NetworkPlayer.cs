@@ -18,8 +18,14 @@ public class NetworkPlayer : NetworkBehaviour
     [Networked] private NetworkButtons PreviousButtons { get; set; }
     [Networked] private TickTimer AbilityDurationTimer { get; set; }
     [Networked] private TickTimer AbilityCooldownTimer { get; set; }
+    [Networked] private TickTimer WallCastTimer { get; set; }
+    [Networked] private int WallCastStartTick { get; set; }
+    [Networked] private int WallCastRequestId { get; set; }
+    [Networked] private Vector3 WallCastPosition { get; set; }
     [SerializeField] private PlayerMovement _movement;
     [SerializeField] private Character[] _characters;
+    [SerializeField] private Vector3 _modelScale = new Vector3(.55f, .60f, .55f);
+    [SerializeField] private float _visualGroundOffset = -.043f;
     [SerializeField, Min(1f)] private float _turnSpeed = 720f;
     [SerializeField, Min(0.01f)] private float _motionBlendDuration = 0.16f;
 
@@ -30,10 +36,18 @@ public class NetworkPlayer : NetworkBehaviour
     private PlayableGraph _animationGraph;
     private AnimationMixerPlayable _motionMixer;
     private AnimationClipPlayable _runPlayable;
+    private AnimationClipPlayable _crouchWalkPlayable;
+    private AnimationClipPlayable _wallWorkPlayable;
     private float _runBlend;
+    private float _crouchBlend;
+    private float _wallWorkBlend;
+    private const float WallWorkCycleDuration = .60f;
+    private const float WallCastDuration = WallWorkCycleDuration * 2f;
     private int _displayedIndex = -1;
     private ThirdPersonCamera _camera;
     private Player _player;
+
+    public bool IsWallCasting => Object != null && Object.IsValid && WallCastTimer.IsRunning;
 
     public bool IsAbilityActive => Object != null && Object.IsValid &&
                                    !AbilityDurationTimer.ExpiredOrNotRunning(Runner);
@@ -59,9 +73,25 @@ public class NetworkPlayer : NetworkBehaviour
     [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
     public void RPC_RequestWallPlacement(Vector3 position, int requestId)
     {
-        // R키 벽 설치는 경찰만 사용할 수 있다. 서버에서도 역할을 다시 확인한다.
-        bool placed = _player is Police police && police.TryPlaceWall(position);
-        RPC_WallPlacementResult(requestId, placed);
+        if (IsWallCasting || _player is not Police police || !police.CanStartWallPlacement(position))
+        {
+            RPC_WallPlacementResult(requestId, false);
+            return;
+        }
+
+        WallCastPosition = position;
+        WallCastRequestId = requestId;
+        WallCastStartTick = Runner.Tick;
+        WallCastTimer = TickTimer.CreateFromSeconds(Runner, WallCastDuration);
+    }
+
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    public void RPC_CancelWallPlacement(int requestId)
+    {
+        if (IsWallCasting && requestId == WallCastRequestId)
+        {
+            WallCastTimer = default;
+        }
     }
 
     [Rpc(RpcSources.StateAuthority, RpcTargets.InputAuthority)]
@@ -73,24 +103,42 @@ public class NetworkPlayer : NetworkBehaviour
 
     public override void FixedUpdateNetwork()
     {
-        // 상호작용과 능력 사용 판정은 호스트에서 실행한다.
         if (!Object.HasStateAuthority || _player == null)
+        {
             return;
+        }
+
+        if (IsWallCasting && WallCastTimer.Expired(Runner))
+        {
+            WallCastTimer = default;
+            bool placed = _player is Police police && police.TryPlaceWall(WallCastPosition);
+            RPC_WallPlacementResult(WallCastRequestId, placed);
+        }
 
         if (!GetInput(out NetworkInputData input))
+        {
             return;
+        }
         
         bool interactPressed = input.Buttons.WasPressed(PreviousButtons, InputButton.Interact);
         bool abilityPressed = input.Buttons.WasPressed(PreviousButtons, InputButton.Ability);
 
         PreviousButtons = input.Buttons;
 
-        // 키를 누른 순간에만 호출하므로, 계속 누르고 있어도 반복 실행되지 않는다.
+        if (IsWallCasting)
+        {
+            return;
+        }
+
         if (interactPressed)
+        {
             _player.Interact(Runner);
+        }
 
         if (abilityPressed)
+        {
             _player.UseAbility(Runner);
+        }
     }
 
     public override void Spawned()
@@ -155,6 +203,16 @@ public class NetworkPlayer : NetworkBehaviour
         }
 
         _runBlend = Mathf.MoveTowards(_runBlend, isRunning ? 1f : 0f, deltaTime / _motionBlendDuration);
+        _crouchBlend = Mathf.MoveTowards(_crouchBlend, _movement.IsCrouching ? 1f : 0f, deltaTime / .23f);
+        _wallWorkBlend = Mathf.MoveTowards(_wallWorkBlend, IsWallCasting ? 1f : 0f, deltaTime / .10f);
+
+        if (IsWallCasting)
+        {
+            float age = Mathf.Max(0, (int)Runner.Tick - WallCastStartTick) * Runner.DeltaTime;
+            float cycleTime = age < WallCastDuration ? Mathf.Repeat(age, WallWorkCycleDuration) : WallWorkCycleDuration;
+            _wallWorkPlayable.SetTime(cycleTime);
+        }
+
         UpdateMotionWeights();
         _animationGraph.Evaluate(deltaTime);
     }
@@ -182,8 +240,8 @@ public class NetworkPlayer : NetworkBehaviour
 
         GameObject model = Instantiate(character.Model, _visualRoot, false);
         model.name = character.Model.name;
-        model.transform.localPosition = character.Offset;
-        model.transform.localScale = Vector3.one * 0.65f;
+        model.transform.localPosition = Vector3.Scale(character.Offset, _modelScale) + Vector3.up * _visualGroundOffset;
+        model.transform.localScale = _modelScale;
 
         if (!model.TryGetComponent(out Animator animator))
         {
@@ -193,12 +251,17 @@ public class NetworkPlayer : NetworkBehaviour
         animator.applyRootMotion = false;
         _animationGraph = PlayableGraph.Create("Player Locomotion");
         _animationGraph.SetTimeUpdateMode(DirectorUpdateMode.Manual);
-        _motionMixer = AnimationMixerPlayable.Create(_animationGraph, 2);
+        _motionMixer = AnimationMixerPlayable.Create(_animationGraph, 5);
 
         AnimationClipPlayable idlePlayable = AnimationClipPlayable.Create(_animationGraph, character.IdleClip);
-        _runPlayable = AnimationClipPlayable.Create(_animationGraph, character.RunClip);
         _motionMixer.ConnectInput(0, idlePlayable, 0);
-        _motionMixer.ConnectInput(1, _runPlayable, 0);
+
+        AnimationClip[] extraClips = Resources.LoadAll<AnimationClip>("WallMotions/" + character.Model.name);
+        _runPlayable = ConnectClip(1, extraClips, "GroundedRun", character.RunClip);
+        ConnectClip(2, extraClips, "CrouchIdle", character.IdleClip);
+        _crouchWalkPlayable = ConnectClip(3, extraClips, "CrouchWalk", character.RunClip);
+        _wallWorkPlayable = ConnectClip(4, extraClips, "WallWork", character.IdleClip);
+        _wallWorkPlayable.SetSpeed(0);
 
         AnimationPlayableOutput output = AnimationPlayableOutput.Create(_animationGraph, "Locomotion", animator);
         output.SetSourcePlayable(_motionMixer);
@@ -206,6 +269,8 @@ public class NetworkPlayer : NetworkBehaviour
         idlePlayable.SetTime((int)Runner.Tick * Runner.DeltaTime + index * 0.27f);
         SetRunTime();
         _runBlend = _movement.IsRunning ? 1f : 0f;
+        _crouchBlend = _movement.IsCrouching ? 1f : 0f;
+        _wallWorkBlend = 0f;
         UpdateMotionWeights();
         _animationGraph.Play();
 
@@ -220,14 +285,39 @@ public class NetworkPlayer : NetworkBehaviour
     private void SetRunTime()
     {
         int elapsedTicks = (int)Runner.Tick - _movement.RunStartTick;
-        _runPlayable.SetTime(Mathf.Max(0, elapsedTicks) * Runner.DeltaTime);
+        float elapsed = Mathf.Max(0, elapsedTicks) * Runner.DeltaTime;
+        _runPlayable.SetTime(elapsed);
+        _crouchWalkPlayable.SetTime(elapsed);
+    }
+
+    private AnimationClipPlayable ConnectClip(int index, AnimationClip[] clips, string name, AnimationClip fallback)
+    {
+        AnimationClip clip = System.Array.Find(clips, item => item.name == name);
+
+        if (clip == null)
+        {
+            Debug.LogWarning($"Animation clip {name} is missing for {_characters[_displayedIndex].Model.name}.", this);
+            clip = fallback;
+        }
+
+        AnimationClipPlayable playable = AnimationClipPlayable.Create(_animationGraph, clip);
+        _motionMixer.ConnectInput(index, playable, 0);
+        return playable;
     }
 
     private void UpdateMotionWeights()
     {
         float runWeight = Mathf.SmoothStep(0f, 1f, _runBlend);
-        _motionMixer.SetInputWeight(0, 1f - runWeight);
-        _motionMixer.SetInputWeight(1, runWeight);
+        float crouchWeight = Mathf.SmoothStep(0f, 1f, _crouchBlend);
+        float workWeight = Mathf.SmoothStep(0f, 1f, _wallWorkBlend);
+        float standing = (1f - crouchWeight) * (1f - workWeight);
+        float crouching = crouchWeight * (1f - workWeight);
+
+        _motionMixer.SetInputWeight(0, standing * (1f - runWeight));
+        _motionMixer.SetInputWeight(1, standing * runWeight);
+        _motionMixer.SetInputWeight(2, crouching * (1f - runWeight));
+        _motionMixer.SetInputWeight(3, crouching * runWeight);
+        _motionMixer.SetInputWeight(4, workWeight);
     }
 
     private void ClearCharacter()

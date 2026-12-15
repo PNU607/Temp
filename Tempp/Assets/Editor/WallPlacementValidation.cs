@@ -124,7 +124,13 @@ public static class WallPlacementValidation
             GameObject wall = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/02.Prefab/PoliceWall.prefab");
             Require(wall != null, "Missing wall prefab.");
             Equal(wall.transform.localScale, Vector3.one);
-            Equal(wall.GetComponent<MeshFilter>().sharedMesh.bounds.size, Vector3.one);
+            GameObject brownie = AssetDatabase.LoadAssetAtPath<GameObject>(
+                "Assets/02.Prefab/ChaserWallBlocks/DessertWall_Brownie_1x1x1.prefab");
+            MeshFilter visual = wall.GetComponentInChildren<MeshFilter>();
+            Require(brownie != null && visual != null && visual.sharedMesh == brownie.GetComponent<MeshFilter>().sharedMesh,
+                "Missing brownie wall art.");
+            Equal(visual.transform.localPosition, Vector3.down * .5f);
+            Require(wall.GetComponentsInChildren<Collider>().Length == 1, "Unexpected visual collider.");
             BoxCollider box = wall.GetComponent<BoxCollider>();
             Equal(box.size, Vector3.one);
             Equal(box.center, Vector3.zero);
@@ -141,14 +147,6 @@ public static class WallPlacementValidation
             SerializedObject serialized = new SerializedObject(grid);
             Require(serialized.FindProperty("_floorCollider").objectReferenceValue != null, "Missing support reference.");
             Require(serialized.FindProperty("_wallPrefab").objectReferenceValue != null, "Missing wall reference.");
-            Require(grid.PreviewMaterial != null, "Missing preview material.");
-        });
-        Check("preview-material-is-transparent", f =>
-        {
-            Material material = AssetDatabase.LoadAssetAtPath<Material>("Assets/04.Material/WallPlacementPreview.mat");
-            Require(material != null && material.shader != null, "Preview shader missing.");
-            Require(material.GetFloat("_Surface") == 1f && material.renderQueue == 3000, "Preview is opaque.");
-            Require(material.GetColor("_BaseColor").a < 1f, "Preview alpha is opaque.");
         });
         Check("fusion-wall-weaver-completed", f =>
             Require(typeof(PlacedWall).GetCustomAttributes(false).Any(a => a.GetType().Name == "NetworkBehaviourWeavedAttribute"),
