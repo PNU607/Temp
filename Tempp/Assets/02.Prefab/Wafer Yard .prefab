@@ -2466,7 +2466,6 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   _floorCollider: {fileID: 1915334130743005950}
   _wallPrefab: {fileID: 1140000, guid: c11d4ef50f1b44ca88ba139116638d77, type: 3}
-  _previewMaterial: {fileID: 2100000, guid: a33f498b093847dbb17524ef217fca70, type: 2}
 --- !u!1 &2123935527209138955
 GameObject:
   m_ObjectHideFlags: 0

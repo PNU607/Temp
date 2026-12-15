@@ -7,20 +7,29 @@ using UnityEngine;
 [RequireComponent(typeof(BoxCollider))]
 public class PlacedWall : NetworkBehaviour
 {
+    [SerializeField] private Transform _visual;
+
     [Networked] private Vector3 Position { get; set; }
     [Networked] private Quaternion Rotation { get; set; }
+    [Networked] private int SpawnTick { get; set; }
 
-    public void Initialize(Vector3 position, Quaternion rotation)
+    public void Initialize(Vector3 position, Quaternion rotation, int spawnTick)
     {
         Position = position;
         Rotation = rotation;
+        SpawnTick = spawnTick;
     }
 
     public override void Spawned()
     {
         transform.SetPositionAndRotation(Position, Rotation);
         transform.localScale = Vector3.one;
-        // 수신한 위치를 콜라이더에도 즉시 반영한다. 다른 클라이언트의 첫 이동부터 벽을 감지한다.
         Physics.SyncTransforms();
+
+        float age = Mathf.Max(0, (int)Runner.Tick - SpawnTick) * Runner.DeltaTime;
+        if (age < WallArrival.Duration)
+        {
+            gameObject.AddComponent<WallArrival>().Show(age, _visual);
+        }
     }
 }
