@@ -4,6 +4,7 @@ using Fusion;
 using TMPro;
 using System.Threading.Tasks;
 using UnityEngine.SceneManagement;
+using UnityEngine.UI;
 
 /// <summary>
 /// 1. 방 생성 요청
@@ -16,6 +17,13 @@ public class NetworkManager : MonoBehaviour
     [Header("UI")] 
     [SerializeField] private TMP_InputField roomNameInputField;
     [SerializeField] private TextMeshProUGUI statusText;
+
+    [Header("Role Selection")]
+    [SerializeField] private Button thiefRoleButton;
+    [SerializeField] private Button policeRoleButton;
+    [SerializeField] private TextMeshProUGUI selectedRoleText;
+
+    public PlayerRole SelectedRole { get; private set; } = PlayerRole.Thief;
     
     private NetworkRunner _networkRunner;
     private bool _isConnecting;
@@ -25,6 +33,40 @@ public class NetworkManager : MonoBehaviour
     private void Awake()
     {
         DontDestroyOnLoad(gameObject);
+        UpdateRoleSelection();
+    }
+
+    public void SelectThief()
+    {
+        SelectRole(PlayerRole.Thief);
+    }
+
+    public void SelectPolice()
+    {
+        SelectRole(PlayerRole.Police);
+    }
+
+    private void SelectRole(PlayerRole role)
+    {
+        if (_isConnecting || _networkRunner != null)
+            return;
+
+        SelectedRole = role;
+        UpdateRoleSelection();
+    }
+
+    private void UpdateRoleSelection()
+    {
+        bool canSelect = !_isConnecting && _networkRunner == null;
+
+        if (thiefRoleButton != null)
+            thiefRoleButton.interactable = canSelect && SelectedRole != PlayerRole.Thief;
+
+        if (policeRoleButton != null)
+            policeRoleButton.interactable = canSelect && SelectedRole != PlayerRole.Police;
+
+        if (selectedRoleText != null)
+            selectedRoleText.text = $"ROLE: {SelectedRole}";
     }
 
     /// <summary>
@@ -110,6 +152,7 @@ public class NetworkManager : MonoBehaviour
         }
 
         _isConnecting = true;
+        UpdateRoleSelection();
         SetStatus("Connecting Sever...");
 
         try
@@ -131,6 +174,7 @@ public class NetworkManager : MonoBehaviour
                 PlayerCount = 4,
                 Scene = gameScene,
                 SceneManager = networkSceneManager,
+                ConnectionToken = new[] { (byte)SelectedRole },
             });
 
             if (result.Ok)
@@ -161,6 +205,7 @@ public class NetworkManager : MonoBehaviour
         finally
         {
             _isConnecting = false;
+            UpdateRoleSelection();
         }
     }
 

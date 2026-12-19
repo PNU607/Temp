@@ -23,7 +23,9 @@ public class NetworkPlayer : NetworkBehaviour
     [Networked] private int WallCastRequestId { get; set; }
     [Networked] private Vector3 WallCastPosition { get; set; }
     [SerializeField] private PlayerMovement _movement;
-    [SerializeField] private Character[] _characters;
+    [Header("Role Characters")]
+    [SerializeField] private Character[] _thiefCharacters;
+    [SerializeField] private Character[] _policeCharacters;
     [SerializeField] private Vector3 _modelScale = new Vector3(.55f, .60f, .55f);
     [SerializeField] private float _visualGroundOffset = -.043f;
     [SerializeField, Min(1f)] private float _turnSpeed = 720f;
@@ -44,6 +46,9 @@ public class NetworkPlayer : NetworkBehaviour
     private const float WallWorkCycleDuration = .60f;
     private const float WallCastDuration = WallWorkCycleDuration * 2f;
     private int _displayedIndex = -1;
+    private PlayerRole _displayedRole = PlayerRole.None;
+    private PlayerRole _selectedCharacterRole = PlayerRole.None;
+    private PlayerRole _attachedRole = PlayerRole.None;
     private ThirdPersonCamera _camera;
     private Player _player;
 
@@ -103,6 +108,16 @@ public class NetworkPlayer : NetworkBehaviour
 
     public override void FixedUpdateNetwork()
     {
+        if (Object.HasStateAuthority && _selectedCharacterRole != Role)
+        {
+            SelectCharacter();
+            AbilityDurationTimer = default;
+            AbilityCooldownTimer = default;
+            WallCastTimer = default;
+        }
+
+        AttachRole();
+
         if (!Object.HasStateAuthority || _player == null)
         {
             return;
@@ -145,25 +160,7 @@ public class NetworkPlayer : NetworkBehaviour
     {
         if (Object.HasStateAuthority)
         {
-            int usedCharacters = 0;
-            foreach (PlayerRef player in Runner.ActivePlayers)
-            {
-                if (Runner.TryGetPlayerObject(player, out NetworkObject playerObject) &&
-                    playerObject != Object &&
-                    playerObject.TryGetComponent(out NetworkPlayer character))
-                {
-                    usedCharacters |= 1 << character.CharacterIndex;
-                }
-            }
-
-            for (int index = 0; index < _characters.Length; index++)
-            {
-                if ((usedCharacters & (1 << index)) == 0)
-                {
-                    CharacterIndex = index;
-                    break;
-                }
-            }
+            SelectCharacter();
         }
 
         ShowCharacter(CharacterIndex);
@@ -186,11 +183,20 @@ public class NetworkPlayer : NetworkBehaviour
 
     public override void Render()
     {
-        if (CharacterIndex != _displayedIndex)
+        AttachRole();
+
+        // 역할과 외형 인덱스가 같은 네트워크 틱에서 갱신된 뒤 표시한다.
+        if (Object.HasStateAuthority && _selectedCharacterRole != Role)
+            return;
+
+        if (Role != _displayedRole || CharacterIndex != _displayedIndex)
         {
             ShowCharacter(CharacterIndex);
             return;
         }
+
+        if (_visualRoot == null)
+            return;
 
         float deltaTime = Time.deltaTime;
         _visualRotation = Quaternion.RotateTowards(_visualRotation, transform.rotation, _turnSpeed * deltaTime);
@@ -228,12 +234,64 @@ public class NetworkPlayer : NetworkBehaviour
         ClearCharacter();
     }
 
+    private Character[] GetCharacters()
+    {
+        return Role switch
+        {
+            PlayerRole.Thief => _thiefCharacters ?? System.Array.Empty<Character>(),
+            PlayerRole.Police => _policeCharacters ?? System.Array.Empty<Character>(),
+            _ => System.Array.Empty<Character>()
+        };
+    }
+
+    private void SelectCharacter()
+    {
+        _selectedCharacterRole = Role;
+        Character[] characters = GetCharacters();
+        int[] useCounts = new int[characters.Length];
+
+        foreach (PlayerRef player in Runner.ActivePlayers)
+        {
+            if (Runner.TryGetPlayerObject(player, out NetworkObject playerObject) &&
+                playerObject != Object &&
+                playerObject.TryGetComponent(out NetworkPlayer character) &&
+                character.Role == Role &&
+                character.CharacterIndex >= 0 && character.CharacterIndex < useCounts.Length)
+            {
+                useCounts[character.CharacterIndex]++;
+            }
+        }
+
+        int selectedIndex = -1;
+        for (int index = 0; index < characters.Length; index++)
+        {
+            if (characters[index].Model == null || characters[index].RunClip == null ||
+                characters[index].IdleClip == null)
+                continue;
+
+            // 같은 역할 안에서 덜 사용한 외형을 고른다. 모두 사용 중이면 역할 전용 외형을 재사용한다.
+            if (selectedIndex < 0 || useCounts[index] < useCounts[selectedIndex])
+                selectedIndex = index;
+        }
+
+        CharacterIndex = selectedIndex;
+    }
+
     private void ShowCharacter(int index)
     {
         ClearCharacter();
         _displayedIndex = index;
+        _displayedRole = Role;
 
-        Character character = _characters[index];
+        Character[] characters = GetCharacters();
+        if (index < 0 || index >= characters.Length || characters[index].Model == null ||
+            characters[index].RunClip == null || characters[index].IdleClip == null)
+        {
+            Debug.LogError($"No character configured for {Role} at index {index}.", this);
+            return;
+        }
+
+        Character character = characters[index];
         _visualRotation = transform.rotation;
         _visualRoot = new GameObject("Character Visual").transform;
         _visualRoot.SetParent(transform, false);
@@ -296,7 +354,7 @@ public class NetworkPlayer : NetworkBehaviour
 
         if (clip == null)
         {
-            Debug.LogWarning($"Animation clip {name} is missing for {_characters[_displayedIndex].Model.name}.", this);
+            Debug.LogWarning($"Animation clip {name} is missing for {GetCharacters()[_displayedIndex].Model.name}.", this);
             clip = fallback;
         }
 
@@ -332,6 +390,7 @@ public class NetworkPlayer : NetworkBehaviour
 
         _visualRoot = null;
         _displayedIndex = -1;
+        _displayedRole = PlayerRole.None;
     }
 
     private void OnDestroy()
@@ -352,6 +411,17 @@ public class NetworkPlayer : NetworkBehaviour
     /// </summary>
     private void AttachRole()
     {
+        if (_attachedRole == Role)
+            return;
+
+        if (_player != null)
+        {
+            _player.enabled = false;
+            Destroy(_player);
+            _player = null;
+        }
+
+        _attachedRole = Role;
         switch (Role)
         {
             case PlayerRole.Thief:
@@ -360,8 +430,6 @@ public class NetworkPlayer : NetworkBehaviour
             case PlayerRole.Police:
                 _player = gameObject.AddComponent<Police>();
                 break;
-            default:
-                return;
         }
 
         // AddComponent에서 Awake가 실행되어 역할별 스탯이 설정된 뒤 이동에 연결한다.

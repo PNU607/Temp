@@ -87,7 +87,7 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
             position.y = ground.point.y;
         }
 
-        PlayerRole role = player == runner.LocalPlayer ? PlayerRole.Thief : PlayerRole.Police;
+        PlayerRole role = GetSelectedRole(runner, player);
         NetworkObject obj = runner.Spawn(_playerPrefab, position, Quaternion.identity, player,
             onBeforeSpawned: (spawnRunner, spawnedObject) =>
             {
@@ -99,7 +99,25 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
 
         _players.Add(player, obj);
         
-        Debug.Log($"Spawn Player : {player}");
+        Debug.Log($"Spawn Player : {player}, Role : {role}");
+    }
+
+    private PlayerRole GetSelectedRole(NetworkRunner runner, PlayerRef player)
+    {
+        // 호스트는 로컬 선택값을 사용하고, 참가자는 접속할 때 보낸 선택값을 사용한다.
+        if (player == runner.LocalPlayer && TryGetComponent(out NetworkManager manager))
+            return manager.SelectedRole;
+
+        byte[] token = runner.GetPlayerConnectionToken(player);
+        if (token != null && token.Length == 1)
+        {
+            PlayerRole role = (PlayerRole)token[0];
+            if (role == PlayerRole.Thief || role == PlayerRole.Police)
+                return role;
+        }
+
+        Debug.LogWarning($"No valid role selected for {player}. Using Thief.");
+        return PlayerRole.Thief;
     }
     
     public void OnInput(NetworkRunner runner, NetworkInput input)
