@@ -42,7 +42,8 @@ public class PlayerMovement : NetworkBehaviour
         Vector3 direction = Vector3.zero;
         bool crouching = false;
 
-        if (!_networkPlayer.IsWallCasting && GetInput(out NetworkInputData input))
+        if (!_networkPlayer.IsWallCasting && !_networkPlayer.IsBoxPanelOpen &&
+            GetInput(out NetworkInputData input) && !input.IsUIBlocked)
         {
             direction = input.Direction.normalized;
             crouching = input.Buttons.IsSet(InputButton.Crouch);

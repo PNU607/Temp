@@ -2,6 +2,7 @@ using Fusion;
 using UnityEngine;
 using UnityEngine.Animations;
 using UnityEngine.Playables;
+using UnityEngine.SceneManagement;
 
 public class NetworkPlayer : NetworkBehaviour
 {
@@ -15,6 +16,7 @@ public class NetworkPlayer : NetworkBehaviour
     }
 
     [Networked] public PlayerRole Role { get; set; }
+    [Networked] public NetworkObject OpenedBox { get; private set; }
     [Networked] private NetworkButtons PreviousButtons { get; set; }
     [Networked] private TickTimer AbilityDurationTimer { get; set; }
     [Networked] private TickTimer AbilityCooldownTimer { get; set; }
@@ -23,6 +25,7 @@ public class NetworkPlayer : NetworkBehaviour
     [Networked] private int WallCastRequestId { get; set; }
     [Networked] private Vector3 WallCastPosition { get; set; }
     [SerializeField] private PlayerMovement _movement;
+    [SerializeField] private BoxPanelUI _boxPanelPrefab;
     [Header("Role Characters")]
     [SerializeField] private Character[] _thiefCharacters;
     [SerializeField] private Character[] _policeCharacters;
@@ -51,6 +54,11 @@ public class NetworkPlayer : NetworkBehaviour
     private PlayerRole _attachedRole = PlayerRole.None;
     private ThirdPersonCamera _camera;
     private Player _player;
+    private BoxPanelUI _boxPanel;
+    private NetworkObject _presentedBox;
+
+    public bool IsLocalBoxPanelOpen { get; private set; }
+    public bool IsBoxPanelOpen => Object != null && Object.IsValid && OpenedBox != null;
 
     public bool IsWallCasting => Object != null && Object.IsValid && WallCastTimer.IsRunning;
 
@@ -58,6 +66,7 @@ public class NetworkPlayer : NetworkBehaviour
                                    !AbilityDurationTimer.ExpiredOrNotRunning(Runner);
 
     public bool CanUseAbility => Object != null && Object.IsValid &&
+                                 !IsBoxPanelOpen &&
                                  AbilityDurationTimer.ExpiredOrNotRunning(Runner) &&
                                  AbilityCooldownTimer.ExpiredOrNotRunning(Runner);
 
@@ -75,10 +84,33 @@ public class NetworkPlayer : NetworkBehaviour
         return true;
     }
 
+    public bool TryOpenBox(InteractableBox box)
+    {
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority || IsBoxPanelOpen || IsWallCasting ||
+            box == null || !box.CanInteract(this))
+            return false;
+
+        OpenedBox = box.Object;
+        return true;
+    }
+
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    public void RPC_CloseBox()
+    {
+        OpenedBox = null;
+    }
+
+    public void SetBoxPanelInputBlocked(bool blocked)
+    {
+        IsLocalBoxPanelOpen = blocked;
+        if (_camera != null)
+            _camera.SetUIInputBlocked(blocked);
+    }
+
     [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
     public void RPC_RequestWallPlacement(Vector3 position, int requestId)
     {
-        if (IsWallCasting || _player is not Police police || !police.CanStartWallPlacement(position))
+        if (IsWallCasting || IsBoxPanelOpen || _player is not Police police || !police.CanStartWallPlacement(position))
         {
             RPC_WallPlacementResult(requestId, false);
             return;
@@ -114,6 +146,7 @@ public class NetworkPlayer : NetworkBehaviour
             AbilityDurationTimer = default;
             AbilityCooldownTimer = default;
             WallCastTimer = default;
+            OpenedBox = null;
         }
 
         AttachRole();
@@ -121,6 +154,12 @@ public class NetworkPlayer : NetworkBehaviour
         if (!Object.HasStateAuthority || _player == null)
         {
             return;
+        }
+
+        if (OpenedBox != null &&
+            (!OpenedBox.TryGetComponent(out InteractableBox openedBox) || !openedBox.CanInteract(this)))
+        {
+            OpenedBox = null;
         }
 
         if (IsWallCasting && WallCastTimer.Expired(Runner))
@@ -140,17 +179,19 @@ public class NetworkPlayer : NetworkBehaviour
 
         PreviousButtons = input.Buttons;
 
-        if (IsWallCasting)
+        if (IsWallCasting || IsBoxPanelOpen || input.IsUIBlocked)
         {
             return;
         }
 
         if (interactPressed)
         {
-            _player.Interact(Runner);
+            if (_player is not Thief thief || !thief.TryInteractWithBox(Runner, input.InteractionTarget))
+                _player.Interact(Runner);
         }
 
-        if (abilityPressed)
+        // F와 E를 같은 틱에 눌러도, 상자가 열렸다면 능력을 실행하지 않는다.
+        if (abilityPressed && !IsBoxPanelOpen)
         {
             _player.UseAbility(Runner);
         }
@@ -184,6 +225,8 @@ public class NetworkPlayer : NetworkBehaviour
     public override void Render()
     {
         AttachRole();
+        if (Object.HasInputAuthority)
+            UpdateBoxPanel();
 
         // 역할과 외형 인덱스가 같은 네트워크 틱에서 갱신된 뒤 표시한다.
         if (Object.HasStateAuthority && _selectedCharacterRole != Role)
@@ -225,6 +268,11 @@ public class NetworkPlayer : NetworkBehaviour
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+        if (_boxPanel != null)
+            _boxPanel.HideFor(this);
+        IsLocalBoxPanelOpen = false;
+        _presentedBox = null;
+
         if (_camera != null)
         {
             _camera.ClearTarget(transform);
@@ -232,6 +280,57 @@ public class NetworkPlayer : NetworkBehaviour
         }
 
         ClearCharacter();
+    }
+
+    private void UpdateBoxPanel()
+    {
+        NetworkObject openedBox = OpenedBox;
+        if (openedBox == null || !openedBox.IsValid)
+        {
+            _presentedBox = null;
+            if (_boxPanel != null)
+                _boxPanel.HideFor(this);
+            return;
+        }
+
+        if (openedBox == _presentedBox)
+            return;
+        _presentedBox = openedBox;
+
+        if (!openedBox.TryGetComponent(out InteractableBox box))
+        {
+            RPC_CloseBox();
+            return;
+        }
+
+        if (_boxPanel == null)
+        {
+            foreach (BoxPanelUI panel in FindObjectsByType<BoxPanelUI>(FindObjectsSortMode.None))
+            {
+                if (panel.gameObject.scene.GetPhysicsScene() == Runner.GetPhysicsScene())
+                {
+                    _boxPanel = panel;
+                    break;
+                }
+            }
+
+            if (_boxPanel == null && _boxPanelPrefab != null)
+            {
+                _boxPanel = Instantiate(_boxPanelPrefab);
+                Runner.MoveToRunnerScene(_boxPanel.gameObject);
+                if (Runner.Config.PeerMode == NetworkProjectConfig.PeerModes.Multiple)
+                    Runner.AddVisibilityNodes(_boxPanel.gameObject);
+            }
+        }
+
+        if (_boxPanel == null)
+        {
+            Debug.LogError("BoxPanelUI 프리팹을 Player에 연결해주세요.", this);
+            RPC_CloseBox();
+            return;
+        }
+
+        _boxPanel.Show(this, box);
     }
 
     private Character[] GetCharacters()
@@ -395,6 +494,10 @@ public class NetworkPlayer : NetworkBehaviour
 
     private void OnDestroy()
     {
+        if (_boxPanel != null)
+            _boxPanel.HideFor(this);
+        if (_camera != null)
+            _camera.ClearTarget(transform);
         DestroyAnimationGraph();
     }
 

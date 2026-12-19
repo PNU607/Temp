@@ -25,6 +25,8 @@ public class ThirdPersonCamera : MonoBehaviour
 
     // 플레이어의 회전과 별개로, 카메라의 좌우 각도만 저장한다.
     private float _yaw;
+    private bool _uiInputBlocked;
+    private int _uiInputChangedFrame = -1;
 
     /// <summary>
     /// NetworkPlayer가 자신이 조종하는 플레이어를 카메라에 연결한다.
@@ -34,7 +36,7 @@ public class ThirdPersonCamera : MonoBehaviour
         _target = target;
         _yaw = target.eulerAngles.y;
         UpdateCameraPosition();
-        SetCursorLocked(true);
+        SetUIInputBlocked(false);
     }
 
     public void ClearTarget(Transform target)
@@ -43,12 +45,30 @@ public class ThirdPersonCamera : MonoBehaviour
             return;
 
         _target = null;
+        _uiInputBlocked = false;
         SetCursorLocked(false);
+    }
+
+    public void SetUIInputBlocked(bool blocked)
+    {
+        _uiInputBlocked = blocked;
+        _uiInputChangedFrame = Time.frameCount;
+        SetCursorLocked(!blocked && _target != null && Application.isFocused);
     }
 
     private void Update()
     {
         if (_target == null || !Application.isFocused)
+            return;
+
+        if (_uiInputBlocked)
+        {
+            SetCursorLocked(false);
+            return;
+        }
+
+        // 닫기 클릭이나 Escape가 같은 프레임에 카메라 입력으로 재사용되지 않게 한다.
+        if (_uiInputChangedFrame == Time.frameCount)
             return;
 
         Keyboard keyboard = Keyboard.current;

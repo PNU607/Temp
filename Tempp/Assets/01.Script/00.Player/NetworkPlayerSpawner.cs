@@ -124,6 +124,13 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
     {
         NetworkInputData data = new NetworkInputData();
 
+        NetworkPlayer localPlayer = null;
+        if (runner.TryGetPlayerObject(runner.LocalPlayer, out NetworkObject playerObject) &&
+            playerObject.TryGetComponent(out localPlayer))
+        {
+            data.IsUIBlocked = localPlayer.IsBoxPanelOpen || localPlayer.IsLocalBoxPanelOpen;
+        }
+
         Keyboard keyboard = Keyboard.current;
 
         if (keyboard == null)
@@ -131,6 +138,21 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
             input.Set(data);
             return;
         }
+
+        // 패널이 떠 있어도 버튼 상태는 보내서, 닫을 때 누르고 있던 키가 재실행되지 않게 한다.
+        data.Buttons.Set(InputButton.Interact, keyboard.fKey.isPressed);
+        data.Buttons.Set(InputButton.Ability, keyboard.eKey.isPressed);
+        data.Buttons.Set(InputButton.Crouch, keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
+
+        if (data.IsUIBlocked)
+        {
+            input.Set(data);
+            return;
+        }
+
+        InteractableBox targetBox = InteractableBox.FindClosest(localPlayer);
+        if (targetBox != null)
+            data.InteractionTarget = targetBox.Object.Id;
 
         Vector3 moveInput = Vector3.zero;
 
@@ -165,10 +187,6 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
             data.Direction = moveInput.normalized;
         }
         
-        data.Buttons.Set(InputButton.Interact, keyboard.fKey.isPressed);
-        data.Buttons.Set(InputButton.Ability, keyboard.eKey.isPressed);
-        data.Buttons.Set(InputButton.Crouch, keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
-
         input.Set(data);
     }
     public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }

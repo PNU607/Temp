@@ -9,8 +9,8 @@ using UnityEngine.InputSystem;
 public class Police : Player
 {
     [Header("Catch")]
-    [SerializeField, Min(0f)] private float _catchRange = 2f;
-    [SerializeField, Range(0f, 360f)] private float _viewAngle = 150f;
+    [SerializeField, Min(0f)] private float _catchRange = InteractionRange.Distance;
+    [SerializeField, Range(0f, 360f)] private float _viewAngle = InteractionRange.ViewAngle;
 
     private NetworkPlayer _networkPlayer;
     private WallPlacementGrid _wallGrid;
@@ -199,8 +199,6 @@ public class Police : Player
     {
         NetworkPlayer closestTarget = null;
         float closestSqrDistance = _catchRange * _catchRange;
-        Vector3 forward = transform.forward;
-        forward.y = 0f;
 
         foreach (PlayerRef player in runner.ActivePlayers)
         {
@@ -215,8 +213,7 @@ public class Police : Player
             if (sqrDistance > closestSqrDistance)
                 continue;
 
-            toTarget.y = 0f;
-            if (Vector3.Angle(forward, toTarget) > _viewAngle * 0.5f)
+            if (!InteractionRange.Contains(transform, target.transform.position, _catchRange, _viewAngle))
                 continue;
 
             closestTarget = target;
