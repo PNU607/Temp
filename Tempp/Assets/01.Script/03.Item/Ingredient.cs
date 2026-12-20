@@ -22,6 +22,12 @@ public sealed class Ingredient : ScriptableObject
 
     public IReadOnlyList<IngredientData> Ingredients => _ingredients;
 
+    // 네트워크에는 목록의 위치 + 1을 보낸다. 0은 재료가 없는 빈칸이다.
+    public IngredientData GetByKey(int key)
+    {
+        return key > 0 && key <= _ingredients.Count ? _ingredients[key - 1] : null;
+    }
+
     public IngredientData GetById(string id)
     {
         if (string.IsNullOrEmpty(id))

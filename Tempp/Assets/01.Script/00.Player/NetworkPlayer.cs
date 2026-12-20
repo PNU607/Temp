@@ -6,6 +6,8 @@ using UnityEngine.SceneManagement;
 
 public class NetworkPlayer : NetworkBehaviour
 {
+    public const int InventoryCapacity = 5;
+
     [System.Serializable]
     private struct Character
     {
@@ -17,6 +19,8 @@ public class NetworkPlayer : NetworkBehaviour
 
     [Networked] public PlayerRole Role { get; set; }
     [Networked] public NetworkObject OpenedBox { get; private set; }
+    [Networked, Capacity(InventoryCapacity)] public NetworkArray<int> InventoryItems => default;
+    [Networked] public int InventoryCount { get; private set; }
     [Networked] private NetworkButtons PreviousButtons { get; set; }
     [Networked] private TickTimer AbilityDurationTimer { get; set; }
     [Networked] private TickTimer AbilityCooldownTimer { get; set; }
@@ -26,6 +30,7 @@ public class NetworkPlayer : NetworkBehaviour
     [Networked] private Vector3 WallCastPosition { get; set; }
     [SerializeField] private PlayerMovement _movement;
     [SerializeField] private BoxPanelUI _boxPanelPrefab;
+    [SerializeField] private Ingredient _ingredientList;
     [Header("Role Characters")]
     [SerializeField] private Character[] _thiefCharacters;
     [SerializeField] private Character[] _policeCharacters;
@@ -55,10 +60,13 @@ public class NetworkPlayer : NetworkBehaviour
     private ThirdPersonCamera _camera;
     private Player _player;
     private BoxPanelUI _boxPanel;
+    private InventoryUI _inventoryUI;
     private NetworkObject _presentedBox;
 
     public bool IsLocalBoxPanelOpen { get; private set; }
     public bool IsBoxPanelOpen => Object != null && Object.IsValid && OpenedBox != null;
+    public Ingredient IngredientList => _ingredientList;
+    public bool IsInventoryFull => Object != null && Object.IsValid && InventoryCount >= InventoryCapacity;
 
     public bool IsWallCasting => Object != null && Object.IsValid && WallCastTimer.IsRunning;
 
@@ -98,6 +106,28 @@ public class NetworkPlayer : NetworkBehaviour
     public void RPC_CloseBox()
     {
         OpenedBox = null;
+    }
+
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    public void RPC_TakeIngredient(NetworkId boxId, int ingredientKey)
+    {
+        if (Role != PlayerRole.Thief || !IsBoxPanelOpen || OpenedBox.Id != boxId ||
+            !OpenedBox.TryGetComponent(out InteractableBox box))
+            return;
+
+        box.TryTakeIngredient(this, ingredientKey);
+    }
+
+    internal bool TryStoreIngredient(int ingredientKey)
+    {
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority ||
+            Role != PlayerRole.Thief || InventoryCount >= InventoryCapacity ||
+            _ingredientList == null || _ingredientList.GetByKey(ingredientKey) == null)
+            return false;
+
+        InventoryItems.Set(InventoryCount, ingredientKey);
+        InventoryCount++;
+        return true;
     }
 
     public void SetBoxPanelInputBlocked(bool blocked)
@@ -201,6 +231,9 @@ public class NetworkPlayer : NetworkBehaviour
     {
         if (Object.HasStateAuthority)
         {
+            InventoryCount = 0;
+            for (int index = 0; index < InventoryCapacity; index++)
+                InventoryItems.Set(index, 0);
             SelectCharacter();
         }
 
@@ -226,7 +259,10 @@ public class NetworkPlayer : NetworkBehaviour
     {
         AttachRole();
         if (Object.HasInputAuthority)
+        {
+            BindInventoryUI();
             UpdateBoxPanel();
+        }
 
         // 역할과 외형 인덱스가 같은 네트워크 틱에서 갱신된 뒤 표시한다.
         if (Object.HasStateAuthority && _selectedCharacterRole != Role)
@@ -268,6 +304,9 @@ public class NetworkPlayer : NetworkBehaviour
 
     public override void Despawned(NetworkRunner runner, bool hasState)
     {
+        if (_inventoryUI != null)
+            _inventoryUI.Unbind(this);
+        _inventoryUI = null;
         if (_boxPanel != null)
             _boxPanel.HideFor(this);
         IsLocalBoxPanelOpen = false;
@@ -280,6 +319,21 @@ public class NetworkPlayer : NetworkBehaviour
         }
 
         ClearCharacter();
+    }
+
+    private void BindInventoryUI()
+    {
+        if (_inventoryUI != null)
+            return;
+
+        foreach (InventoryUI inventory in FindObjectsByType<InventoryUI>(FindObjectsSortMode.None))
+        {
+            if (inventory.gameObject.scene.GetPhysicsScene() != Runner.GetPhysicsScene())
+                continue;
+            _inventoryUI = inventory;
+            inventory.Bind(this);
+            break;
+        }
     }
 
     private void UpdateBoxPanel()
@@ -494,6 +548,8 @@ public class NetworkPlayer : NetworkBehaviour
 
     private void OnDestroy()
     {
+        if (_inventoryUI != null)
+            _inventoryUI.Unbind(this);
         if (_boxPanel != null)
             _boxPanel.HideFor(this);
         if (_camera != null)

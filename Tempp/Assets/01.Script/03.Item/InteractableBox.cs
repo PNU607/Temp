@@ -8,11 +8,18 @@ using UnityEngine.Rendering;
 [RequireComponent(typeof(NetworkObject), typeof(BoxCollider))]
 public sealed class InteractableBox : NetworkBehaviour
 {
+    public const int SlotCount = 10;
+    public const int InitialIngredientCount = 7;
+
+    [Networked, Capacity(SlotCount)] public NetworkArray<int> Items => default;
+    [Networked] public int ItemCount { get; private set; }
+
     private static readonly HashSet<InteractableBox> Boxes = new HashSet<InteractableBox>();
     private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
     private static readonly int ColorProperty = Shader.PropertyToID("_Color");
 
     [SerializeField] private Transform _visual;
+    [SerializeField] private Ingredient _ingredientList;
     [SerializeField] private Color _tint = new Color(.88f, 1.08f, .96f, 1f);
     [SerializeField, ColorUsage(false, true)] private Color _glowColor = new Color(1.4f, .95f, .32f, .85f);
 
@@ -22,6 +29,73 @@ public sealed class InteractableBox : NetworkBehaviour
     private Material _outlineMaterial;
     private bool _highlighted;
     private Color _lastTint;
+
+    public Ingredient IngredientList => _ingredientList;
+
+    public override void Spawned()
+    {
+        if (!Object.HasStateAuthority)
+            return;
+
+        ItemCount = 0;
+        for (int index = 0; index < SlotCount; index++)
+            Items.Set(index, 0);
+
+        if (_ingredientList == null)
+        {
+            Debug.LogError("상자에 IngredientList SO를 연결해주세요.", this);
+            return;
+        }
+
+        List<int> candidates = new List<int>();
+        HashSet<string> ids = new HashSet<string>();
+        for (int index = 0; index < _ingredientList.Ingredients.Count; index++)
+        {
+            IngredientData ingredient = _ingredientList.Ingredients[index];
+            if (ingredient != null && !string.IsNullOrEmpty(ingredient.Id) &&
+                ingredient.Icon != null && ids.Add(ingredient.Id))
+                candidates.Add(index + 1);
+        }
+
+        int count = Mathf.Min(InitialIngredientCount, candidates.Count);
+        for (int index = 0; index < count; index++)
+        {
+            int random = Random.Range(index, candidates.Count);
+            (candidates[index], candidates[random]) = (candidates[random], candidates[index]);
+            Items.Set(index, candidates[index]);
+        }
+        ItemCount = count;
+    }
+
+    public bool TryTakeIngredient(NetworkPlayer player, int ingredientKey)
+    {
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority ||
+            !CanInteract(player) || player.OpenedBox != Object ||
+            player.IngredientList != _ingredientList || ingredientKey <= 0)
+            return false;
+
+        // 위치 대신 재료 키를 확인한다. 다른 사람이 먼저 가져가 슬롯이 당겨져도
+        // 클릭했던 재료만 가져가며, 같은 재료를 두 번 가져갈 수 없다.
+        int slot = -1;
+        for (int index = 0; index < ItemCount; index++)
+        {
+            if (Items[index] == ingredientKey)
+            {
+                slot = index;
+                break;
+            }
+        }
+
+        // 보관에 성공한 경우에만 상자에서 제거한다. 가득 찼다면 상자도 그대로다.
+        if (slot < 0 || !player.TryStoreIngredient(ingredientKey))
+            return false;
+
+        for (int index = slot; index < ItemCount - 1; index++)
+            Items.Set(index, Items[index + 1]);
+        Items.Set(ItemCount - 1, 0);
+        ItemCount--;
+        return true;
+    }
 
     public bool CanInteract(NetworkPlayer player)
     {

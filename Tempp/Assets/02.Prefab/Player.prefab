@@ -89,8 +89,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _Role: 0
   _OpenedBox: {fileID: 0}
+  _InventoryItems:
+  _InventoryCount: 0
   _movement: {fileID: -7883885123482705929}
   _boxPanelPrefab: {fileID: 1030641760170097107, guid: 60be64a8ecbe19c4d9a67b3272262005, type: 3}
+  _ingredientList: {fileID: 11400000, guid: 7fda5d23060c43eebf38fd8dc98af7aa, type: 2}
   _thiefCharacters:
   - Model: {fileID: 919132149155446097, guid: 44c6cdc732d300c4286db4f123fa999b, type: 3}
     RunClip: {fileID: 5522812681064789136, guid: 44c6cdc732d300c4286db4f123fa999b, type: 3}

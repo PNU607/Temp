@@ -88,7 +88,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ea37f2cef2ce5f847b31c9b027ae0d3c, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  _Items:
+  _ItemCount: 0
   _visual: {fileID: 3278300482437082029}
+  _ingredientList: {fileID: 11400000, guid: 7fda5d23060c43eebf38fd8dc98af7aa, type: 2}
   _tint: {r: 0.88, g: 1.08, b: 0.96, a: 1}
   _glowColor: {r: 1.4, g: 0.95, b: 0.32, a: 0.85}
 --- !u!1001 &980791238853336807

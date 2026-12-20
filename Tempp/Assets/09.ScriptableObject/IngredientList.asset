@@ -14,50 +14,50 @@ MonoBehaviour:
   m_EditorClassIdentifier:
   _ingredients:
   - _id: flour_bag
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 04c319967d25394408fd694a4d1b7854, type: 3}
   - _id: chocolate
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: f238b0e6c0aeaa44495bebdf0df349c0, type: 3}
   - _id: butter
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 2cd306b4e6b1bb74a9418a919b868834, type: 3}
   - _id: strawberry
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 4397aebfd67a12245ac719dbfd99edec, type: 3}
   - _id: whipped_cream
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 79647e12ee1aa4546a7920b6410a0ac3, type: 3}
   - _id: cake_sponge
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 110d585046415464e93c33a9f33ff34e, type: 3}
   - _id: milk
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: fe4d23d3863f7ae41841c567d613a15b, type: 3}
   - _id: sugar
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: ef79ff25dbd7d524187d8dfe6e301857, type: 3}
   - _id: ice_cream_cone
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: a65548a3b08d4424695199eed9a64f14, type: 3}
   - _id: donut
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 5f8fee3db87b85b4dbbea8c42618ed88, type: 3}
   - _id: sliced_bread
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: cd1d1671ba5f2fb4fa3424a4b6633dc4, type: 3}
   - _id: honey
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 44230cf00795b624e990d817bf694d8f, type: 3}
   - _id: pancake
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: a03ac914cca454a48b8b488ae15bd675, type: 3}
   - _id: banana
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: f9eee490ab8628e4a9fe3f84054d6c56, type: 3}
   - _id: yogurt
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: d4ffff06e8589ba4b9736e57a3ef4136, type: 3}
   - _id: crackers
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 4eaf7908e3b32444baa461249d7b8a74, type: 3}
   - _id: cheese
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 04280fa74d673d140aec6ffe492c006a, type: 3}
   - _id: apple
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 1c6b68534e52a7642919b854a28f801b, type: 3}
   - _id: orange
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 86414a031aa76864284d746356b32ca2, type: 3}
   - _id: blueberry
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: b20ce0d4bc4855f4097bf120ac056679, type: 3}
   - _id: cherry
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 8292b478aa350c742b876ff4d78f1b22, type: 3}
   - _id: marshmallow
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 09427d8c64eb65c4d9a4b636f3090a9d, type: 3}
   - _id: jam_jar
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: de70d4f06d226cb46bf366c379b134c1, type: 3}
   - _id: cereal
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 697ddce791de8df4592652ab10eb1723, type: 3}
