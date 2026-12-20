@@ -31,11 +31,32 @@ public sealed class SnackData
 [CreateAssetMenu(fileName = "SnackList", menuName = "ScriptableObject/Items/Snack List")]
 public sealed class Snack : ScriptableObject
 {
+    public const int RecipeSize = 3;
+
     [SerializeField] private Ingredient _ingredientList;
     [SerializeField] private List<SnackData> _snacks = new List<SnackData>();
 
     public Ingredient IngredientList => _ingredientList;
     public IReadOnlyList<SnackData> Snacks => _snacks;
+
+    public SnackData GetByKey(int key)
+    {
+        return key > 0 && key <= _snacks.Count ? _snacks[key - 1] : null;
+    }
+
+    public bool HasValidRecipe(SnackData snack)
+    {
+        if (snack == null || string.IsNullOrEmpty(snack.Id) || _ingredientList == null ||
+            snack.Recipe.Count != RecipeSize)
+            return false;
+
+        foreach (SnackData.RecipeIngredient ingredient in snack.Recipe)
+        {
+            if (ingredient == null || _ingredientList.GetKeyById(ingredient.IngredientId) == 0)
+                return false;
+        }
+        return true;
+    }
 
     public SnackData GetById(string id)
     {

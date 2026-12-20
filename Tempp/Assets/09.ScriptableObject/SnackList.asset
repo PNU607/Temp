@@ -15,61 +15,61 @@ MonoBehaviour:
   _ingredientList: {fileID: 11400000, guid: 7fda5d23060c43eebf38fd8dc98af7aa, type: 2}
   _snacks:
   - _id: chocolate_chip_cookie
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: f09cbc121808d1c478f1ac649b849d82, type: 3}
     _recipe:
     - _ingredientId: flour_bag
     - _ingredientId: chocolate
     - _ingredientId: butter
   - _id: strawberry_cake
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 150a505428e1a974daf604e8e52bb6b3, type: 3}
     _recipe:
     - _ingredientId: strawberry
     - _ingredientId: whipped_cream
     - _ingredientId: cake_sponge
   - _id: vanilla_ice_cream
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 7caee1b6ad819644d8bb039193bdde2e, type: 3}
     _recipe:
     - _ingredientId: milk
     - _ingredientId: sugar
     - _ingredientId: ice_cream_cone
   - _id: chocolate_donut
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 93604294b5bfb1e47920d4e9b36b722b, type: 3}
     _recipe:
     - _ingredientId: donut
     - _ingredientId: chocolate
     - _ingredientId: whipped_cream
   - _id: fruit_sandwich
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 37f40c51a9f76b44fa188ccc7f81e04d, type: 3}
     _recipe:
     - _ingredientId: sliced_bread
     - _ingredientId: strawberry
     - _ingredientId: whipped_cream
   - _id: honey_butter_toast
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 37f40c51a9f76b44fa188ccc7f81e04d, type: 3}
     _recipe:
     - _ingredientId: sliced_bread
     - _ingredientId: butter
     - _ingredientId: honey
   - _id: banana_pancake
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 0c0b6d712bfea3846860e3b06f0fa49b, type: 3}
     _recipe:
     - _ingredientId: pancake
     - _ingredientId: banana
     - _ingredientId: honey
   - _id: chocolate_ice_cream
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 7caee1b6ad819644d8bb039193bdde2e, type: 3}
     _recipe:
     - _ingredientId: milk
     - _ingredientId: chocolate
     - _ingredientId: ice_cream_cone
   - _id: fruit_parfait
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: 623323359097e7d42accde9f7cf5f2bc, type: 3}
     _recipe:
     - _ingredientId: strawberry
     - _ingredientId: banana
     - _ingredientId: yogurt
   - _id: cheese_crackers
-    _icon: {fileID: 0}
+    _icon: {fileID: 21300000, guid: f09cbc121808d1c478f1ac649b849d82, type: 3}
     _recipe:
     - _ingredientId: crackers
     - _ingredientId: cheese

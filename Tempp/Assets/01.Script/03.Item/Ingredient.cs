@@ -28,6 +28,15 @@ public sealed class Ingredient : ScriptableObject
         return key > 0 && key <= _ingredients.Count ? _ingredients[key - 1] : null;
     }
 
+    public int GetKeyById(string id)
+    {
+        if (string.IsNullOrEmpty(id))
+            return 0;
+
+        int index = _ingredients.FindIndex(ingredient => ingredient != null && ingredient.Id == id);
+        return index + 1;
+    }
+
     public IngredientData GetById(string id)
     {
         if (string.IsNullOrEmpty(id))
