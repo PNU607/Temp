@@ -87,7 +87,7 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
             position.y = ground.point.y;
         }
 
-        PlayerRole role = player == runner.LocalPlayer ? PlayerRole.Thief : PlayerRole.Police;
+        PlayerRole role = GetSelectedRole(runner, player);
         NetworkObject obj = runner.Spawn(_playerPrefab, position, Quaternion.identity, player,
             onBeforeSpawned: (spawnRunner, spawnedObject) =>
             {
@@ -99,12 +99,37 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
 
         _players.Add(player, obj);
         
-        Debug.Log($"Spawn Player : {player}");
+        Debug.Log($"Spawn Player : {player}, Role : {role}");
+    }
+
+    private PlayerRole GetSelectedRole(NetworkRunner runner, PlayerRef player)
+    {
+        // 호스트는 로컬 선택값을 사용하고, 참가자는 접속할 때 보낸 선택값을 사용한다.
+        if (player == runner.LocalPlayer && TryGetComponent(out NetworkManager manager))
+            return manager.SelectedRole;
+
+        byte[] token = runner.GetPlayerConnectionToken(player);
+        if (token != null && token.Length == 1)
+        {
+            PlayerRole role = (PlayerRole)token[0];
+            if (role == PlayerRole.Thief || role == PlayerRole.Police)
+                return role;
+        }
+
+        Debug.LogWarning($"No valid role selected for {player}. Using Thief.");
+        return PlayerRole.Thief;
     }
     
     public void OnInput(NetworkRunner runner, NetworkInput input)
     {
         NetworkInputData data = new NetworkInputData();
+
+        NetworkPlayer localPlayer = null;
+        if (runner.TryGetPlayerObject(runner.LocalPlayer, out NetworkObject playerObject) &&
+            playerObject.TryGetComponent(out localPlayer))
+        {
+            data.IsUIBlocked = localPlayer.IsBoxPanelOpen || localPlayer.IsLocalBoxPanelOpen;
+        }
 
         Keyboard keyboard = Keyboard.current;
 
@@ -113,6 +138,21 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
             input.Set(data);
             return;
         }
+
+        // 패널이 떠 있어도 버튼 상태는 보내서, 닫을 때 누르고 있던 키가 재실행되지 않게 한다.
+        data.Buttons.Set(InputButton.Interact, keyboard.fKey.isPressed);
+        data.Buttons.Set(InputButton.Ability, keyboard.eKey.isPressed);
+        data.Buttons.Set(InputButton.Crouch, keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
+
+        if (data.IsUIBlocked)
+        {
+            input.Set(data);
+            return;
+        }
+
+        InteractableBox targetBox = InteractableBox.FindClosest(localPlayer);
+        if (targetBox != null)
+            data.InteractionTarget = targetBox.Object.Id;
 
         Vector3 moveInput = Vector3.zero;
 
@@ -147,10 +187,6 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
             data.Direction = moveInput.normalized;
         }
         
-        data.Buttons.Set(InputButton.Interact, keyboard.fKey.isPressed);
-        data.Buttons.Set(InputButton.Ability, keyboard.eKey.isPressed);
-        data.Buttons.Set(InputButton.Crouch, keyboard.leftCtrlKey.isPressed || keyboard.rightCtrlKey.isPressed);
-
         input.Set(data);
     }
     public void OnInputMissing(NetworkRunner runner, PlayerRef player, NetworkInput input) { }
