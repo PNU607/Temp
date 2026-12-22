@@ -468,7 +468,17 @@ public class NetworkPlayer : NetworkBehaviour
         _motionMixer.ConnectInput(0, idlePlayable, 0);
 
         AnimationClip[] extraClips = Resources.LoadAll<AnimationClip>("WallMotions/" + character.Model.name);
-        _runPlayable = ConnectClip(1, extraClips, "GroundedRun", character.RunClip);
+        AnimationClip approvedRun = Resources.Load<AnimationClip>("ApprovedRuns/" + character.Model.name);
+        if (approvedRun != null)
+        {
+            _runPlayable = AnimationClipPlayable.Create(_animationGraph, approvedRun);
+            _motionMixer.ConnectInput(1, _runPlayable, 0);
+        }
+        else
+        {
+            _runPlayable = ConnectClip(1, extraClips, "GroundedRun", character.RunClip);
+        }
+
         ConnectClip(2, extraClips, "CrouchIdle", character.IdleClip);
         _crouchWalkPlayable = ConnectClip(3, extraClips, "CrouchWalk", character.RunClip);
         _wallWorkPlayable = ConnectClip(4, extraClips, "WallWork", character.IdleClip);
