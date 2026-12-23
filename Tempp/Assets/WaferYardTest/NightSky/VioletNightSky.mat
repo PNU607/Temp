@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: VioletNightSky
+  m_Shader: {fileID: 4800000, guid: 74f7fee07696fbb4db2efa10a41d1310, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:
+    - _HorizonTexture:
+        m_Texture: {fileID: 2800000, guid: 70469876f8fbc154dbf866bdcb515170, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _SkyTexture:
+        m_Texture: {fileID: 2800000, guid: 672ec4034f476eb429be17ef9c04f909, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    - _ZenithTexture:
+        m_Texture: {fileID: 2800000, guid: 611ea434499e3c24990c9802c34ab9f4, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
+    m_Ints: []
+    m_Floats:
+    - _Brightness: 1
+    - _Rotation: 90
+    m_Colors:
+    - _LowerColor: {r: 0.21, g: 0.1, b: 0.25, a: 1}
+    - _UpperColor: {r: 0.065, g: 0.05, b: 0.14, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
