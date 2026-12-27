@@ -66,7 +66,14 @@ public sealed class BoxPanelUI : MonoBehaviour
 
     private void RefreshContents(bool animate)
     {
-        if (_displayedItemCount != _box.ItemCount)
+        bool contentsChanged = _displayedItemCount != _box.ItemCount;
+        for (int index = 0; index < _slots.Length && !contentsChanged; index++)
+        {
+            int key = index < _box.ItemCount ? _box.Items[index] : 0;
+            contentsChanged = _slots[index].IngredientKey != key;
+        }
+
+        if (contentsChanged)
         {
             for (int index = 0; index < _slots.Length; index++)
             {
@@ -97,7 +104,9 @@ public sealed class BoxPanelUI : MonoBehaviour
         foreach (IngredientSlotUI slot in _slots)
             slot.SetInteractable(canTake && slot.IngredientKey > 0);
         if (_hint != null)
-            _hint.text = _player.IsInventoryFull ? "Inventory full (5/5) / Esc to close" : "Click an ingredient / Esc to close";
+            _hint.text = _player.IsInventoryFull
+                ? "Inventory full (5/5) / Click inventory to return / Esc to close"
+                : "Click box to take / Click inventory to return / Esc to close";
     }
 
     public void Close()

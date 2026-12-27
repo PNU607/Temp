@@ -97,6 +97,22 @@ public sealed class InteractableBox : NetworkBehaviour
         return true;
     }
 
+    public bool TryReturnIngredient(NetworkPlayer player, int ingredientKey)
+    {
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority ||
+            !CanInteract(player) || player.OpenedBox != Object ||
+            player.IngredientList != _ingredientList || ingredientKey <= 0 || ItemCount >= SlotCount)
+            return false;
+
+        // 상자에 자리가 있고 실제로 보유한 재료일 때만 옮긴다.
+        if (!player.TryRemoveIngredient(ingredientKey))
+            return false;
+
+        Items.Set(ItemCount, ingredientKey);
+        ItemCount++;
+        return true;
+    }
+
     public bool CanInteract(NetworkPlayer player)
     {
         return isActiveAndEnabled && Object != null && Object.IsValid &&

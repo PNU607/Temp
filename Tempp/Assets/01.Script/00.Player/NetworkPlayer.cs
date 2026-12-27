@@ -118,6 +118,16 @@ public class NetworkPlayer : NetworkBehaviour
         box.TryTakeIngredient(this, ingredientKey);
     }
 
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    public void RPC_ReturnIngredient(NetworkId boxId, int ingredientKey)
+    {
+        if (Role != PlayerRole.Thief || !IsBoxPanelOpen || OpenedBox.Id != boxId ||
+            !OpenedBox.TryGetComponent(out InteractableBox box))
+            return;
+
+        box.TryReturnIngredient(this, ingredientKey);
+    }
+
     internal bool TryStoreIngredient(int ingredientKey)
     {
         if (Object == null || !Object.IsValid || !Object.HasStateAuthority ||
@@ -128,6 +138,28 @@ public class NetworkPlayer : NetworkBehaviour
         InventoryItems.Set(InventoryCount, ingredientKey);
         InventoryCount++;
         return true;
+    }
+
+    internal bool TryRemoveIngredient(int ingredientKey)
+    {
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority ||
+            Role != PlayerRole.Thief || ingredientKey <= 0)
+            return false;
+
+        // 슬롯이 당겨져도 클릭한 재료 키에 해당하는 물건 하나만 제거한다.
+        for (int slot = 0; slot < InventoryCount; slot++)
+        {
+            if (InventoryItems[slot] != ingredientKey)
+                continue;
+
+            for (int index = slot; index < InventoryCount - 1; index++)
+                InventoryItems.Set(index, InventoryItems[index + 1]);
+            InventoryItems.Set(InventoryCount - 1, 0);
+            InventoryCount--;
+            return true;
+        }
+
+        return false;
     }
 
     public void SetBoxPanelInputBlocked(bool blocked)
