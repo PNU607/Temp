@@ -12,8 +12,55 @@ public sealed class SnackObjectives : NetworkBehaviour
 
     [Networked, Capacity(SlotCount)] public NetworkArray<int> TargetKeys => default;
     [Networked] public int TargetCount { get; private set; }
+    [Networked] public int CompletedMask { get; private set; }
 
     public Snack SnackList => _snackList;
+
+    public static SnackObjectives FindForRunner(NetworkRunner runner)
+    {
+        foreach (SnackObjectives objectives in FindObjectsByType<SnackObjectives>(FindObjectsSortMode.None))
+        {
+            if (objectives.Object != null && objectives.Object.IsValid && objectives.Runner == runner)
+                return objectives;
+        }
+        return null;
+    }
+
+    public bool IsCompleted(int slot)
+    {
+        return Object != null && Object.IsValid && slot >= 0 && slot < TargetCount &&
+               (CompletedMask & (1 << slot)) != 0;
+    }
+
+    public bool CanCraftTarget(NetworkPlayer player, int slot)
+    {
+        return Object != null && Object.IsValid && player != null && player.Runner == Runner &&
+               slot >= 0 && slot < TargetCount && !IsCompleted(slot) && _snackList != null &&
+               player.CanCraftSnack(_snackList, _snackList.GetByKey(TargetKeys[slot]));
+    }
+
+    public bool TryFindCraftableTarget(NetworkPlayer player, out int slot)
+    {
+        // TargetKeys와 UI 패널 배열은 모두 위에서 아래 순서다.
+        for (slot = 0; slot < TargetCount; slot++)
+        {
+            if (CanCraftTarget(player, slot))
+                return true;
+        }
+        slot = -1;
+        return false;
+    }
+
+    internal bool TryCompleteTarget(NetworkPlayer player, int slot)
+    {
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority ||
+            !CanCraftTarget(player, slot) ||
+            !player.TryConsumeRecipe(_snackList, _snackList.GetByKey(TargetKeys[slot])))
+            return false;
+
+        CompletedMask |= 1 << slot;
+        return true;
+    }
 
     public override void Spawned()
     {
@@ -21,6 +68,7 @@ public sealed class SnackObjectives : NetworkBehaviour
             return;
 
         TargetCount = 0;
+        CompletedMask = 0;
         for (int index = 0; index < SlotCount; index++)
             TargetKeys.Set(index, 0);
 
