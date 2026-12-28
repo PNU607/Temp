@@ -7,6 +7,7 @@ using UnityEngine.SceneManagement;
 public class NetworkPlayer : NetworkBehaviour
 {
     public const int InventoryCapacity = 5;
+    public const float CraftingDuration = 5f;
 
     [System.Serializable]
     private struct Character
@@ -28,8 +29,16 @@ public class NetworkPlayer : NetworkBehaviour
     [Networked] private int WallCastStartTick { get; set; }
     [Networked] private int WallCastRequestId { get; set; }
     [Networked] private Vector3 WallCastPosition { get; set; }
+    [Networked] private TickTimer CraftingTimer { get; set; }
+    [Networked] private int CraftingStartTick { get; set; }
+    [Networked] private int CraftingTargetSlot { get; set; }
+    [Networked] private NetworkObject CraftingOven { get; set; }
+    [Networked] private NetworkObject CraftingObjectives { get; set; }
+    [Networked] private Vector3 CraftingStartPosition { get; set; }
+    [Networked] public int CraftedSnackCount { get; private set; }
     [SerializeField] private PlayerMovement _movement;
     [SerializeField] private BoxPanelUI _boxPanelPrefab;
+    [SerializeField] private CraftingProgressUI _craftingProgressPrefab;
     [SerializeField] private Ingredient _ingredientList;
     [Header("Role Characters")]
     [SerializeField] private Character[] _thiefCharacters;
@@ -61,6 +70,7 @@ public class NetworkPlayer : NetworkBehaviour
     private Player _player;
     private BoxPanelUI _boxPanel;
     private InventoryUI _inventoryUI;
+    private CraftingProgressUI _craftingUI;
     private NetworkObject _presentedBox;
 
     public bool IsLocalBoxPanelOpen { get; private set; }
@@ -69,6 +79,10 @@ public class NetworkPlayer : NetworkBehaviour
     public bool IsInventoryFull => Object != null && Object.IsValid && InventoryCount >= InventoryCapacity;
 
     public bool IsWallCasting => Object != null && Object.IsValid && WallCastTimer.IsRunning;
+    public bool IsCrafting => Object != null && Object.IsValid && CraftingTimer.IsRunning;
+    public float CraftingProgress => IsCrafting
+        ? Mathf.Clamp01(1f - (CraftingTimer.RemainingTime(Runner) ?? 0f) / CraftingDuration)
+        : 0f;
 
     public bool IsAbilityActive => Object != null && Object.IsValid &&
                                    !AbilityDurationTimer.ExpiredOrNotRunning(Runner);
@@ -87,6 +101,7 @@ public class NetworkPlayer : NetworkBehaviour
         if (!CanUseAbility || !Object.HasStateAuthority)
             return false;
 
+        CancelCrafting();
         AbilityDurationTimer = TickTimer.CreateFromSeconds(Runner, duration);
         AbilityCooldownTimer = TickTimer.CreateFromSeconds(Runner, duration + cooldown);
         return true;
@@ -94,7 +109,7 @@ public class NetworkPlayer : NetworkBehaviour
 
     public bool TryOpenBox(InteractableBox box)
     {
-        if (Object == null || !Object.IsValid || !Object.HasStateAuthority || IsBoxPanelOpen || IsWallCasting ||
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority || IsBoxPanelOpen || IsWallCasting || IsCrafting ||
             box == null || !box.CanInteract(this))
             return false;
 
@@ -118,6 +133,16 @@ public class NetworkPlayer : NetworkBehaviour
         box.TryTakeIngredient(this, ingredientKey);
     }
 
+    [Rpc(RpcSources.InputAuthority, RpcTargets.StateAuthority)]
+    public void RPC_ReturnIngredient(NetworkId boxId, int ingredientKey)
+    {
+        if (Role != PlayerRole.Thief || !IsBoxPanelOpen || OpenedBox.Id != boxId ||
+            !OpenedBox.TryGetComponent(out InteractableBox box))
+            return;
+
+        box.TryReturnIngredient(this, ingredientKey);
+    }
+
     internal bool TryStoreIngredient(int ingredientKey)
     {
         if (Object == null || !Object.IsValid || !Object.HasStateAuthority ||
@@ -128,6 +153,134 @@ public class NetworkPlayer : NetworkBehaviour
         InventoryItems.Set(InventoryCount, ingredientKey);
         InventoryCount++;
         return true;
+    }
+
+    internal bool TryRemoveIngredient(int ingredientKey)
+    {
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority ||
+            Role != PlayerRole.Thief || ingredientKey <= 0)
+            return false;
+
+        // 슬롯이 당겨져도 클릭한 재료 키에 해당하는 물건 하나만 제거한다.
+        for (int slot = 0; slot < InventoryCount; slot++)
+        {
+            if (InventoryItems[slot] != ingredientKey)
+                continue;
+
+            for (int index = slot; index < InventoryCount - 1; index++)
+                InventoryItems.Set(index, InventoryItems[index + 1]);
+            InventoryItems.Set(InventoryCount - 1, 0);
+            InventoryCount--;
+            return true;
+        }
+
+        return false;
+    }
+
+    public bool CanCraftSnack(Snack catalog, SnackData snack)
+    {
+        return TryGetRecipeSlots(catalog, snack, out _);
+    }
+
+    private bool TryGetRecipeSlots(Snack catalog, SnackData snack, out int usedSlots)
+    {
+        usedSlots = 0;
+        if (Object == null || !Object.IsValid || Role != PlayerRole.Thief || catalog == null ||
+            catalog.IngredientList != _ingredientList || !catalog.HasValidRecipe(snack))
+            return false;
+
+        foreach (SnackData.RecipeIngredient ingredient in snack.Recipe)
+        {
+            int key = _ingredientList.GetKeyById(ingredient.IngredientId);
+            int matchedSlot = -1;
+            for (int slot = 0; slot < InventoryCount; slot++)
+            {
+                if ((usedSlots & (1 << slot)) == 0 && InventoryItems[slot] == key)
+                {
+                    matchedSlot = slot;
+                    break;
+                }
+            }
+            if (matchedSlot < 0)
+                return false;
+            usedSlots |= 1 << matchedSlot;
+        }
+        return true;
+    }
+
+    internal bool TryConsumeRecipe(Snack catalog, SnackData snack)
+    {
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority ||
+            !TryGetRecipeSlots(catalog, snack, out int usedSlots))
+            return false;
+
+        // 조합 전체를 먼저 검사하므로, 재료가 모자라면 하나도 소모하지 않는다.
+        int remaining = 0;
+        for (int slot = 0; slot < InventoryCount; slot++)
+        {
+            if ((usedSlots & (1 << slot)) == 0)
+                InventoryItems.Set(remaining++, InventoryItems[slot]);
+        }
+        for (int slot = remaining; slot < InventoryCount; slot++)
+            InventoryItems.Set(slot, 0);
+        InventoryCount = remaining;
+        return true;
+    }
+
+    public bool TryStartCrafting(InteractableOven oven)
+    {
+        if (Object == null || !Object.IsValid || !Object.HasStateAuthority ||
+            Role != PlayerRole.Thief || IsCrafting || IsBoxPanelOpen || IsWallCasting || IsAbilityActive ||
+            oven == null || !oven.CanInteract(this))
+            return false;
+
+        SnackObjectives objectives = SnackObjectives.FindForRunner(Runner);
+        if (objectives == null || !objectives.TryFindCraftableTarget(this, out int targetSlot))
+            return false;
+
+        CraftingOven = oven.Object;
+        CraftingObjectives = objectives.Object;
+        CraftingTargetSlot = targetSlot;
+        CraftingStartPosition = transform.position;
+        CraftingStartTick = Runner.Tick;
+        CraftingTimer = TickTimer.CreateFromSeconds(Runner, CraftingDuration);
+        return true;
+    }
+
+    private void CancelCrafting()
+    {
+        CraftingTimer = default;
+        CraftingOven = null;
+        CraftingObjectives = null;
+        CraftingTargetSlot = -1;
+    }
+
+    private void UpdateCrafting(bool hasInput, NetworkInputData input, bool abilityPressed)
+    {
+        if (!IsCrafting)
+            return;
+
+        Vector3 displacement = transform.position - CraftingStartPosition;
+        displacement.y = 0f;
+        if ((hasInput && (input.Direction.sqrMagnitude > .0001f || (abilityPressed && CanUseAbility))) ||
+            displacement.sqrMagnitude > .0001f || IsBoxPanelOpen || IsWallCasting ||
+            CraftingOven == null || !CraftingOven.IsValid ||
+            !CraftingOven.TryGetComponent(out InteractableOven oven) || !oven.CanInteract(this) ||
+            CraftingObjectives == null || !CraftingObjectives.IsValid ||
+            !CraftingObjectives.TryGetComponent(out SnackObjectives objectives) ||
+            !objectives.CanCraftTarget(this, CraftingTargetSlot))
+        {
+            CancelCrafting();
+            return;
+        }
+
+        // 만료 틱에도 취소 입력을 먼저 검사한 후 재료와 목표를 함께 갱신한다.
+        if (CraftingTimer.Expired(Runner))
+        {
+            if (objectives.TryCompleteTarget(this, CraftingTargetSlot))
+                CraftedSnackCount++;
+            CancelCrafting();
+        }
     }
 
     public void SetBoxPanelInputBlocked(bool blocked)
@@ -177,6 +330,7 @@ public class NetworkPlayer : NetworkBehaviour
             AbilityCooldownTimer = default;
             WallCastTimer = default;
             OpenedBox = null;
+            CancelCrafting();
         }
 
         AttachRole();
@@ -199,24 +353,23 @@ public class NetworkPlayer : NetworkBehaviour
             RPC_WallPlacementResult(WallCastRequestId, placed);
         }
 
-        if (!GetInput(out NetworkInputData input))
+        bool hasInput = GetInput(out NetworkInputData input);
+        bool interactPressed = hasInput && input.Buttons.WasPressed(PreviousButtons, InputButton.Interact);
+        bool abilityPressed = hasInput && input.Buttons.WasPressed(PreviousButtons, InputButton.Ability);
+
+        if (hasInput)
+            PreviousButtons = input.Buttons;
+
+        UpdateCrafting(hasInput, input, abilityPressed);
+
+        if (!hasInput || IsWallCasting || IsBoxPanelOpen || input.IsUIBlocked)
         {
             return;
         }
-        
-        bool interactPressed = input.Buttons.WasPressed(PreviousButtons, InputButton.Interact);
-        bool abilityPressed = input.Buttons.WasPressed(PreviousButtons, InputButton.Ability);
 
-        PreviousButtons = input.Buttons;
-
-        if (IsWallCasting || IsBoxPanelOpen || input.IsUIBlocked)
+        if (interactPressed && !IsCrafting)
         {
-            return;
-        }
-
-        if (interactPressed)
-        {
-            if (_player is not Thief thief || !thief.TryInteractWithBox(Runner, input.InteractionTarget))
+            if (_player is not Thief thief || !thief.TryInteractWithObject(Runner, input.InteractionTarget))
                 _player.Interact(Runner);
         }
 
@@ -225,12 +378,18 @@ public class NetworkPlayer : NetworkBehaviour
         {
             _player.UseAbility(Runner);
         }
+
+        // 처음 F를 누른 틱부터 이동 입력이 있다면 즉시 취소한다.
+        if (IsCrafting && input.Direction.sqrMagnitude > .0001f)
+            CancelCrafting();
     }
 
     public override void Spawned()
     {
         if (Object.HasStateAuthority)
         {
+            CancelCrafting();
+            CraftedSnackCount = 0;
             InventoryCount = 0;
             for (int index = 0; index < InventoryCapacity; index++)
                 InventoryItems.Set(index, 0);
@@ -261,6 +420,7 @@ public class NetworkPlayer : NetworkBehaviour
         if (Object.HasInputAuthority)
         {
             BindInventoryUI();
+            BindCraftingUI();
             UpdateBoxPanel();
         }
 
@@ -289,12 +449,15 @@ public class NetworkPlayer : NetworkBehaviour
 
         _runBlend = Mathf.MoveTowards(_runBlend, isRunning ? 1f : 0f, deltaTime / _motionBlendDuration);
         _crouchBlend = Mathf.MoveTowards(_crouchBlend, _movement.IsCrouching ? 1f : 0f, deltaTime / .23f);
-        _wallWorkBlend = Mathf.MoveTowards(_wallWorkBlend, IsWallCasting ? 1f : 0f, deltaTime / .10f);
+        bool isWorking = IsWallCasting || IsCrafting;
+        _wallWorkBlend = Mathf.MoveTowards(_wallWorkBlend, isWorking ? 1f : 0f, deltaTime / .10f);
 
-        if (IsWallCasting)
+        if (isWorking)
         {
-            float age = Mathf.Max(0, (int)Runner.Tick - WallCastStartTick) * Runner.DeltaTime;
-            float cycleTime = age < WallCastDuration ? Mathf.Repeat(age, WallWorkCycleDuration) : WallWorkCycleDuration;
+            int startTick = IsCrafting ? CraftingStartTick : WallCastStartTick;
+            float duration = IsCrafting ? CraftingDuration : WallCastDuration;
+            float age = Mathf.Max(0, (int)Runner.Tick - startTick) * Runner.DeltaTime;
+            float cycleTime = age < duration ? Mathf.Repeat(age, WallWorkCycleDuration) : WallWorkCycleDuration;
             _wallWorkPlayable.SetTime(cycleTime);
         }
 
@@ -307,6 +470,9 @@ public class NetworkPlayer : NetworkBehaviour
         if (_inventoryUI != null)
             _inventoryUI.Unbind(this);
         _inventoryUI = null;
+        if (_craftingUI != null)
+            _craftingUI.Unbind(this);
+        _craftingUI = null;
         if (_boxPanel != null)
             _boxPanel.HideFor(this);
         IsLocalBoxPanelOpen = false;
@@ -334,6 +500,30 @@ public class NetworkPlayer : NetworkBehaviour
             inventory.Bind(this);
             break;
         }
+    }
+
+    private void BindCraftingUI()
+    {
+        if (_craftingUI != null || Role != PlayerRole.Thief)
+            return;
+
+        foreach (CraftingProgressUI progress in FindObjectsByType<CraftingProgressUI>(FindObjectsSortMode.None))
+        {
+            if (progress.gameObject.scene.GetPhysicsScene() == Runner.GetPhysicsScene())
+            {
+                _craftingUI = progress;
+                break;
+            }
+        }
+        if (_craftingUI == null && _craftingProgressPrefab != null)
+        {
+            _craftingUI = Instantiate(_craftingProgressPrefab);
+            Runner.MoveToRunnerScene(_craftingUI.gameObject);
+            if (Runner.Config.PeerMode == NetworkProjectConfig.PeerModes.Multiple)
+                Runner.AddVisibilityNodes(_craftingUI.gameObject);
+        }
+        if (_craftingUI != null)
+            _craftingUI.Bind(this);
     }
 
     private void UpdateBoxPanel()
@@ -560,6 +750,8 @@ public class NetworkPlayer : NetworkBehaviour
     {
         if (_inventoryUI != null)
             _inventoryUI.Unbind(this);
+        if (_craftingUI != null)
+            _craftingUI.Unbind(this);
         if (_boxPanel != null)
             _boxPanel.HideFor(this);
         if (_camera != null)

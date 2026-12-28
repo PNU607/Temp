@@ -205,7 +205,7 @@ public static class BoxInventoryEditor
         layout.childForceExpandWidth = layout.childForceExpandHeight = false;
         float size = Mathf.Floor(Mathf.Min((rect.rect.width - 64f - 48f) / 5f, rect.rect.height - 48f));
         IngredientSlotUI[] slots = PrepareSlots(inventory, NetworkPlayer.InventoryCapacity, empty,
-            Vector2.one * Mathf.Max(24f, size), false);
+            Vector2.one * Mathf.Max(24f, size), true);
 
         CanvasGroup visibility = GetOrAdd<CanvasGroup>(inventory.gameObject);
         visibility.alpha = 1f;
@@ -213,6 +213,7 @@ public static class BoxInventoryEditor
         Canvas canvas = GetOrAdd<Canvas>(inventory.gameObject);
         canvas.overrideSorting = true;
         canvas.sortingOrder = 110;
+        GetOrAdd<GraphicRaycaster>(inventory.gameObject);
         InventoryUI ui = GetOrAdd<InventoryUI>(inventory.gameObject);
         SerializedObject data = new SerializedObject(ui);
         data.FindProperty("_visibility").objectReferenceValue = visibility;
@@ -332,7 +333,7 @@ public static class BoxInventoryEditor
         foreach (IngredientSlotUI slot in panel.GetComponentsInChildren<IngredientSlotUI>(true))
             ValidateEmptySlot(slot, empty, true);
         foreach (IngredientSlotUI slot in inventory.GetComponentsInChildren<IngredientSlotUI>(true))
-            ValidateEmptySlot(slot, empty, false);
+            ValidateEmptySlot(slot, empty, true);
         Require(panel.GetComponentsInChildren<IngredientSlotUI>(true).Length == 10 &&
                 inventory.GetComponentsInChildren<IngredientSlotUI>(true).Length == 5,
             "all 15 slots already exist and display EmptyPanel before Play", report);

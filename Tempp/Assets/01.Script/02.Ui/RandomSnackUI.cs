@@ -29,16 +29,19 @@ public sealed class RandomSnackUI : MonoBehaviour
         for (int index = 0; index < _panels.Length; index++)
         {
             int key = ready && index < _objectives.TargetCount ? _objectives.TargetKeys[index] : 0;
-            if (_displayedKeys[index] == key)
-                continue;
-            _displayedKeys[index] = key;
             if (_panels[index] == null)
                 continue;
 
-            if (key == 0)
-                _panels[index].Clear();
-            else
-                _panels[index].Show(_objectives.SnackList.GetByKey(key), _objectives.SnackList.IngredientList);
+            if (_displayedKeys[index] != key)
+            {
+                _displayedKeys[index] = key;
+                if (key == 0)
+                    _panels[index].Clear();
+                else
+                    _panels[index].Show(_objectives.SnackList.GetByKey(key), _objectives.SnackList.IngredientList);
+            }
+
+            _panels[index].SetCompleted(ready && _objectives.IsCompleted(index));
         }
     }
 }

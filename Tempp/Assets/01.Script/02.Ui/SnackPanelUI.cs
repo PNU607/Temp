@@ -10,8 +10,11 @@ public sealed class SnackPanelUI : MonoBehaviour
     [SerializeField] private Sprite _emptySprite;
 
     private readonly int[] _ingredientKeys = new int[Snack.RecipeSize];
+    private Graphic[] _graphics;
+    private Color[] _originalColors;
 
     public string SnackId { get; private set; }
+    public bool IsCompleted { get; private set; }
 
     public void Show(SnackData snack, Ingredient ingredients)
     {
@@ -22,6 +25,7 @@ public sealed class SnackPanelUI : MonoBehaviour
         }
 
         SnackId = snack.Id;
+        SetCompleted(false);
         SetImage(_snackImage, snack.Icon);
         for (int index = 0; index < _ingredientKeys.Length; index++)
         {
@@ -39,9 +43,33 @@ public sealed class SnackPanelUI : MonoBehaviour
     public void Clear()
     {
         SnackId = null;
+        SetCompleted(false);
         SetImage(_snackImage, null);
         foreach (Image image in _ingredientImages)
             SetImage(image, null);
+    }
+
+    public void SetCompleted(bool completed)
+    {
+        if (IsCompleted == completed)
+            return;
+
+        if (_graphics == null)
+        {
+            _graphics = GetComponentsInChildren<Graphic>(true);
+            _originalColors = new Color[_graphics.Length];
+            for (int index = 0; index < _graphics.Length; index++)
+                _originalColors[index] = _graphics[index].color;
+        }
+
+        IsCompleted = completed;
+        float brightness = completed ? .55f : 1f;
+        for (int index = 0; index < _graphics.Length; index++)
+        {
+            Color color = _originalColors[index];
+            _graphics[index].color = new Color(color.r * brightness, color.g * brightness,
+                color.b * brightness, color.a);
+        }
     }
 
     private void SetImage(Image image, Sprite sprite)

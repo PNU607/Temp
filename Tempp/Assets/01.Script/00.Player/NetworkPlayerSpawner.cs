@@ -150,9 +150,9 @@ public class NetworkPlayerSpawner : MonoBehaviour, INetworkRunnerCallbacks
             return;
         }
 
-        InteractableBox targetBox = InteractableBox.FindClosest(localPlayer);
-        if (targetBox != null)
-            data.InteractionTarget = targetBox.Object.Id;
+        ThiefInteractable target = ThiefInteractable.FindClosest(localPlayer);
+        if (target != null)
+            data.InteractionTarget = target.Object.Id;
 
         Vector3 moveInput = Vector3.zero;
 
